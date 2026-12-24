@@ -23,20 +23,36 @@ fn button(mut v: ui.View<Msg>, key: str, title: str, active: bool, msg: Msg) {
     ui.kit.button(mut v, key, title, style, .Dark, msg)
 }
 
-fn board(s: App, mut v: ui.View<Msg>) {
-    let flash = label(mut v, 15.0 * s.zoom.to_f32(), 0xffa34d)
-    let scale = s.zoom.to_f32()
+@derive(Copy)
+struct Grid {
+    width: f32
+    height: f32
+    cols: u64
+    rows: u64
+}
+
+fn visible(length: f32, pitch: f32, limit: u64, zoom: u64) -> u64 {
+    let count = (length / pitch).to_u64()
+    let zoomed = (if count > limit { limit } else { count }) / zoom
+    if zoomed < CRATER { CRATER } else { zoomed }
+}
+
+fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
+    let dx = (grid.width - 28.0) / grid.cols.to_f32()
+    let dy = (grid.height - 28.0) / grid.rows.to_f32()
+    let size = if dx * 1.15 < dy * 0.83 { dx * 1.15 } else { dy * 0.83 }
+    let flash = label(mut v, size, 0xffa34d)
     let tiles = [Cell.Empty, Cell.Life, Cell.Water, Cell.Rock, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore]
     let styles: Vec<ui.StyleId> = []
-    for tile in tiles { styles.push(label(mut v, 15.0 * scale, ink(tile))) }
+    for tile in tiles { styles.push(label(mut v, size, ink(tile))) }
     let field = v.style(ui.Style {
         bg: .Some(ui.Color.from_rgb(0x070e16, 1.0))
         radius: 12.0, pad: ui.Insets.all(14.0)
     })
-    v.col("map", ui.Box { w: .Fixed(756.0), style: field }) { mut v =>
-        for y in 0..(VIEW_ROWS / s.zoom) {
-            v.row_ix(y, ui.Box { h: .Fixed(18.0 * scale) }) { mut v =>
-                for x in 0..(VIEW_COLS / s.zoom) {
+    v.col("map", ui.Box { w: .Fixed(grid.width), h: .Fixed(grid.height), style: field }) { mut v =>
+        for y in 0..grid.rows {
+            v.row_ix(y, ui.Box { h: .Fixed(dy) }) { mut v =>
+                for x in 0..grid.cols {
                     let row = (y + s.top) % s.world.height
                     let col = (x + s.left) % s.world.width
                     let i = row * s.world.width + col
@@ -51,7 +67,7 @@ fn board(s: App, mut v: ui.View<Msg>) {
                     }
                     let mark = if hit { "*" } else { glyph(cell) }
                     let style = if hit { flash } else { styles[index] }
-                    v.text_box("x${x}", mark, .Fixed(13.0 * scale), .Fill, style)
+                    v.text_box("x${x}", mark, .Fixed(dx), .Fill, style)
                     v.on_click(.Paint(i))
                 }
             }
@@ -59,7 +75,7 @@ fn board(s: App, mut v: ui.View<Msg>) {
     }
 }
 
-fn stats(s: App, mut v: ui.View<Msg>) {
+fn stats(s: App, mut v: ui.View<Msg>, height: f32) {
     let muted = label(mut v, 12.0, 0x91a7b7)
     let large = label(mut v, 28.0, 0xffe9c0)
     let accent = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x51cfac, 1.0)) })
@@ -70,7 +86,7 @@ fn stats(s: App, mut v: ui.View<Msg>) {
     let total = population(s.world)
     let gen = s.world.generation
     let seed = s.world.seed
-    v.col("stats", ui.Box { w: .Fixed(230.0), h: .Fixed(532.0), gap: 12.0, style: panel }) { mut v =>
+    v.col("stats", ui.Box { w: .Fixed(230.0), h: .Fixed(height), gap: 12.0, style: panel }) { mut v =>
         v.text("gt", "GENERATION", muted)
         v.text("gen", "${gen}", large)
         v.text("pt", "POPULATION", muted)
@@ -105,6 +121,21 @@ fn stats(s: App, mut v: ui.View<Msg>) {
 }
 
 fn draw(s: App, mut v: ui.View<Msg>) {
+    let width = v.width()
+    let height = v.height()
+    let sidebar = width >= 940.0 && height >= 700.0
+    let split = width < 810.0
+    let help = width >= 710.0 && height >= 550.0
+    let available_w = width - 44.0 - (if sidebar { 248.0 } else { 0.0 })
+    let available_h = height - 140.0 - (if split { 48.0 } else { 0.0 })
+        - (if help { 52.0 } else { 0.0 })
+    let gw = if available_w < 126.0 { 126.0 } else { available_w }
+    let gh = if available_h < 154.0 { 154.0 } else { available_h }
+    let grid = Grid {
+        width: gw, height: gh
+        cols: visible(gw - 28.0, 13.0, s.world.width, s.zoom)
+        rows: visible(gh - 28.0, 18.0, s.world.height, s.zoom)
+    }
     let bg = v.style(ui.Style {
         bg: .Some(ui.Color.from_rgb(0x0d1720, 1.0)), pad: ui.Insets.all(22.0)
     })
@@ -122,15 +153,20 @@ fn draw(s: App, mut v: ui.View<Msg>) {
         v.key(.Down, ui.Mods {}, .Pan(0, 2))
         v.key(.Up, ui.Mods {}, .Pan(0, h - 2))
         v.row("head", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-            v.text("brand", "BLOODLINE", title)
+            if width >= 535.0 { v.text("brand", "BLOODLINE", title) }
+            if !sidebar && width >= 700.0 {
+                let gen = s.world.generation
+                let pop = population(s.world)
+                v.text("counts", "GEN ${gen}   POP ${pop}", hint)
+            }
             v.space()
             button(mut v, "classic", "Classic", mode == .Classic, .Select(.Classic))
             button(mut v, "eco", "Ecosystem", mode == .Ecosystem, .Select(.Ecosystem))
             button(mut v, "chaos", "Chaos", mode == .Chaos, .Select(.Chaos))
         }
         v.row("content", ui.Box { gap: 18.0 }) { mut v =>
-            board(s, mut v)
-            stats(s, mut v)
+            board(s, mut v, grid)
+            if sidebar { stats(s, mut v, grid.height) }
         }
         v.row("controls", ui.Box { gap: 8.0 }) { mut v =>
             button(mut v, "play", if s.playing { "Pause" } else { "Play" }, true, .Play)
@@ -138,12 +174,23 @@ fn draw(s: App, mut v: ui.View<Msg>) {
             button(mut v, "speed", "${speed}x", false, .Speed)
             button(mut v, "reset", "Restart", false, .Reset)
             button(mut v, "seed", "New seed", false, .Randomize)
-            button(mut v, "clear", "Clear", false, .Clear)
-            button(mut v, "meteor", "Meteor", false, .Meteor)
-            v.space()
-            button(mut v, "size", "${w} x ${h}", false, .Resize)
-            button(mut v, "zoom", "Zoom ${zoom}x", false, .Zoom)
+            if !split { tools(mut v, grid, w, h, zoom) }
         }
-        v.text("help", "SPACE  play / pause      ARROWS  pan      CLICK  change cell      EDGES  wrap around", hint)
+        if split {
+            v.row("tools", ui.Box { gap: 8.0 }) { mut v =>
+                tools(mut v, grid, w, h, zoom)
+            }
+        }
+        if help {
+            v.text("help", "SPACE  play / pause      ARROWS  pan      CLICK  change cell      EDGES  wrap around", hint)
+        }
     }
+}
+
+fn tools(mut v: ui.View<Msg>, grid: Grid, w: u64, h: u64, zoom: u64) {
+    button(mut v, "clear", "Clear", false, .Clear)
+    button(mut v, "meteor", "Meteor", false, .Meteor(grid.cols, grid.rows))
+    v.space()
+    button(mut v, "size", "${w} x ${h}", false, .Resize)
+    button(mut v, "zoom", "Zoom ${zoom}x", false, .Zoom)
 }

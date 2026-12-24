@@ -3,11 +3,9 @@ namespace bloodline
 @derive(Copy, Eq)
 enum Msg {
     Play, Step, Pulse(u64), Speed, Reset, Randomize, Resize, Select(Mode)
-    Paint(u64), Zoom, Pan(u64, u64), Meteor, Clear, Fade(u64)
+    Paint(u64), Zoom, Pan(u64, u64), Meteor(u64, u64), Clear, Fade(u64)
 }
 
-const VIEW_COLS: u64 = 56
-const VIEW_ROWS: u64 = 28
 const CRATER: u64 = 7
 
 @derive(Copy)
@@ -101,9 +99,9 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
             s.world.generation = 0
             s.history = [0; 32]
         }
-        .Meteor => {
-            let dx = roll(mut s.world.rng) * (VIEW_COLS / s.zoom - CRATER + 1) / 100
-            let dy = roll(mut s.world.rng) * (VIEW_ROWS / s.zoom - CRATER + 1) / 100
+        .Meteor(cols, rows) => {
+            let dx = roll(mut s.world.rng) * (cols - CRATER + 1) / 100
+            let dy = roll(mut s.world.rng) * (rows - CRATER + 1) / 100
             let left = (s.left + dx) % w
             let top = (s.top + dy) % h
             for y in 0..CRATER {
@@ -119,7 +117,7 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         }
         .Fade(id) => { if id == s.strike { s.impact = .None } }
     }
-    if msg is .Paint(_) || msg is .Meteor { s.history[31] = population(s.world) }
+    if msg is .Paint(_) || msg is .Meteor(_, _) { s.history[31] = population(s.world) }
     if schedule { cmds.after(std.time.millis(400 / s.speed.to_i64()), .Pulse(s.timer)) }
     move cmds
 }
@@ -180,4 +178,26 @@ test "Meteor button clears a full crater in the zoomed view across a seam" {
         }
     }
     assert cleared == 37
+}
+
+test "resizing keeps the far corner of the board clickable" {
+    let app = App { world: planet(56, 28, 1, .Classic) }
+    let scene = ui.Scene.open<Msg>(2048, 1050.0, 724.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    scene.input_with(mut app, .Resize { width: 1350.0, height: 900.0 }, draw, on)
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    let last = 56 * 28 - 1
+    let initial = app.world.cells[last]
+    scene.input_with(mut app, .Down { x: 1055.0, y: 752.0 }, draw, on)
+    scene.input_with(mut app, .Up { x: 1055.0, y: 752.0 }, draw, on)
+    assert app.world.cells[last] != initial
+
+    scene.input_with(mut app, .Resize { width: 600.0, height: 500.0 }, draw, on)
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    let corner = 14 * 56 + 39
+    let before = app.world.cells[corner]
+    scene.input_with(mut app, .Down { x: 557.0, y: 358.0 }, draw, on)
+    scene.input_with(mut app, .Up { x: 557.0, y: 358.0 }, draw, on)
+    assert app.world.cells[corner] != before
 }
