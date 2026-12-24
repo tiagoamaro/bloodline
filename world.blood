@@ -1,0 +1,153 @@
+namespace bloodline
+
+@derive(Copy, Eq)
+enum Mode { Classic, Ecosystem, Chaos }
+
+@derive(Copy, Eq)
+enum Cell { Empty, Life, Water, Rock, Grass, Hare, Wolf, Spore }
+
+fn glyph(cell: Cell) -> str {
+    match cell {
+        .Empty => ".", .Life => "#", .Water => "~", .Rock => "^"
+        .Grass => "*", .Hare => "o", .Wolf => "@", .Spore => "+"
+    }
+}
+
+struct World {
+    width: u64
+    height: u64
+    seed: u64
+    mode: Mode
+    cells: Vec<Cell>
+    generation: u64 = 0
+    rng: u64
+}
+
+fn roll(mut rng: u64) -> u64 {
+    rng = (rng * 48271) % 2147483647
+    rng % 100
+}
+
+fn spawn(mode: Mode, n: u64) -> Cell {
+    if mode == .Classic { return if n < 31 { .Life } else { .Empty } }
+    if n < 35 { return .Grass }
+    if n < 46 { return .Hare }
+    if n < 49 { return .Wolf }
+    if n < 52 { return .Spore }
+    .Empty
+}
+
+fn planet(width: u64, height: u64, seed: u64, mode: Mode) -> World {
+    let rng = seed % 2147483646 + 1
+    let cells: Vec<Cell> = []
+    for i in 0..(width * height) {
+        cells.push(spawn(mode, roll(mut rng)))
+    }
+    if mode != .Classic {
+        for patch in 0..(width * height / 75) {
+            let cx = roll(mut rng) * width / 100
+            let cy = roll(mut rng) * height / 100
+            let radius = 1 + roll(mut rng) % 4
+            for y in 0..(2 * radius + 1) {
+                for x in 0..(2 * radius + 1) {
+                    let dx = if x > radius { x - radius } else { radius - x }
+                    let dy = if y > radius { y - radius } else { radius - y }
+                    if dx * dx + dy * dy <= radius * radius {
+                        let row = (cy + height + y - radius) % height
+                        let col = (cx + width + x - radius) % width
+                        cells[row * width + col] = if patch % 3 == 0 { .Rock } else { .Water }
+                    }
+                }
+            }
+        }
+    }
+    World { width, height, seed, mode, cells: move cells, rng }
+}
+
+fn living(alive: bool, neighbors: u64) -> bool {
+    neighbors == 3 || (alive && neighbors == 2)
+}
+
+fn evolve(cell: Cell, grass: u64, hares: u64, wolves: u64, spores: u64, n: u64) -> Cell {
+    match cell {
+        .Rock => cell
+        .Water => cell
+        .Grass => if hares > 0 && n < 27 { .Hare } else { .Grass }
+        .Hare => if wolves > 0 && n < 32 { .Wolf }
+            else if grass == 0 || n < 9 { .Empty } else { .Hare }
+        .Wolf => if hares == 0 || n < 12 { .Empty } else { .Wolf }
+        .Spore => if n < 45 { .Grass } else { .Empty }
+        _ => if spores > 0 && n < 18 { .Spore }
+            else if n < 4 + grass * 6 { .Grass } else { .Empty }
+    }
+}
+
+fn advance(mut w: World) {
+    let next: Vec<Cell> = []
+    for y in 0..w.height {
+        for x in 0..w.width {
+            let life: u64 = 0
+            let grass: u64 = 0
+            let hares: u64 = 0
+            let wolves: u64 = 0
+            let spores: u64 = 0
+            for dy in 0..3u64 {
+                for dx in 0..3u64 {
+                    if dx == 1 && dy == 1 { continue }
+                    let row = (y + w.height + dy - 1) % w.height
+                    let col = (x + w.width + dx - 1) % w.width
+                    match w.cells[row * w.width + col] {
+                        .Life => life += 1
+                        .Grass => grass += 1
+                        .Hare => hares += 1
+                        .Wolf => wolves += 1
+                        .Spore => spores += 1
+                        _ => {}
+                    }
+                }
+            }
+            let cell = w.cells[y * w.width + x]
+            if w.mode == .Classic {
+                next.push(if living(cell == .Life, life) { .Life } else { .Empty })
+            } else {
+                let n = roll(mut w.rng)
+                if w.mode == .Chaos && n < 7 {
+                    next.push(spawn(.Chaos, roll(mut w.rng)))
+                } else {
+                    next.push(evolve(cell, grass, hares, wolves, spores, n))
+                }
+            }
+        }
+    }
+    w.cells = move next
+    w.generation += 1
+}
+
+test "Conway births and survival" {
+    for n in 0..9u64 {
+        assert living(false, n) == (n == 3)
+        assert living(true, n) == (n == 2 || n == 3)
+    }
+}
+
+test "blinker crosses the seam and returns" {
+    let w = planet(5, 5, 1, .Classic)
+    w.cells = Vec.filled(25, Cell.Empty)
+    w.cells[4] = .Life
+    w.cells[0] = .Life
+    w.cells[1] = .Life
+    advance(mut w)
+    assert w.cells[20] == .Life && w.cells[5] == .Life && w.cells[1] == .Empty
+    advance(mut w)
+    assert w.cells[4] == .Life && w.cells[0] == .Life && w.cells[1] == .Life
+}
+
+test "seed replays chaos" {
+    let a = planet(24, 12, 17, .Chaos)
+    let b = planet(24, 12, 17, .Chaos)
+    for i in 0..10u64 {
+        advance(mut a)
+        advance(mut b)
+    }
+    for i in 0..288u64 { assert a.cells[i] == b.cells[i] }
+}

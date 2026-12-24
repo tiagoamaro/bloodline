@@ -1,0 +1,12 @@
+namespace bloodline
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let world = planet(48, 24, 82741, .Classic)
+    advance(mut world)
+    for y in 0..world.height {
+        for x in 0..world.width {
+            std.sys.Stdio.write_out(glyph(world.cells[y * world.width + x]))?
+        }
+        std.sys.Stdio.write_out("\n")?
+    }
+}
