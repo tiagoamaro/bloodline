@@ -1,0 +1,140 @@
+namespace bloodline
+
+fn ink(c: Cell) -> u32 {
+    match c {
+        .Empty => 0x394754, .Life => 0xff6958, .Water => 0x3898c3
+        .Rock => 0x88849b, .Grass => 0x62d5a2, .Hare => 0xffe5aa
+        .Wolf => 0xff5849, .Spore => 0xc896ff
+    }
+}
+
+fn label(mut v: ui.View<Msg>, size: f32, rgb: u32) -> ui.StyleId {
+    v.style(ui.Style {
+        font: ui.Font.sized(size, ui.FACE_MONO)
+        color: .Some(ui.Color.from_rgb(rgb, 1.0))
+    })
+}
+
+fn button(mut v: ui.View<Msg>, key: str, title: str, active: bool, msg: Msg) {
+    let style = ui.kit.ButtonStyle {
+        kind: if active { .Primary } else { .Secondary }
+        size: .Md, radius: 7.0
+    }
+    ui.kit.button(mut v, key, title, style, .Dark, msg)
+}
+
+fn board(s: App, mut v: ui.View<Msg>) {
+    let scale = s.zoom.to_f32()
+    let tiles = [Cell.Empty, Cell.Life, Cell.Water, Cell.Rock, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore]
+    let styles: Vec<ui.StyleId> = []
+    for tile in tiles { styles.push(label(mut v, 15.0 * scale, ink(tile))) }
+    let field = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x070e16, 1.0))
+        radius: 12.0, pad: ui.Insets.all(14.0)
+    })
+    v.col("map", ui.Box { w: .Fixed(756.0), style: field }) { mut v =>
+        for y in 0..(28 / s.zoom) {
+            v.row_ix(y, ui.Box { h: .Fixed(18.0 * scale) }) { mut v =>
+                for x in 0..(56 / s.zoom) {
+                    let row = (y + s.top) % s.world.height
+                    let col = (x + s.left) % s.world.width
+                    let i = row * s.world.width + col
+                    let cell = s.world.cells[i]
+                    let index: u64 = 0
+                    for j in 0..8u64 { if cell == tiles[j] { index = j } }
+                    v.text_box("x${x}", glyph(cell), .Fixed(13.0 * scale), .Fill, styles[index])
+                    v.on_click(.Paint(i))
+                }
+            }
+        }
+    }
+}
+
+fn stats(s: App, mut v: ui.View<Msg>) {
+    let muted = label(mut v, 12.0, 0x91a7b7)
+    let large = label(mut v, 28.0, 0xffe9c0)
+    let accent = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x51cfac, 1.0)) })
+    let panel = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x15232e, 1.0))
+        pad: ui.Insets.all(18.0), radius: 12.0
+    })
+    let total = population(s.world)
+    let gen = s.world.generation
+    let seed = s.world.seed
+    v.col("stats", ui.Box { w: .Fixed(230.0), h: .Fixed(532.0), gap: 12.0, style: panel }) { mut v =>
+        v.text("gt", "GENERATION", muted)
+        v.text("gen", "${gen}", large)
+        v.text("pt", "POPULATION", muted)
+        v.text("pop", "${total}", large)
+        v.row("plot", ui.Box { h: .Fixed(62.0), align: .End, gap: 2.0 }) { mut v =>
+            for i in 0..32u64 {
+                let ratio = s.history[i].to_f32() / s.world.cells.len().to_f32()
+                v.rect("p${i}", ui.Box { w: .Fixed(4.0), h: .Fixed(1.0 + ratio * 61.0), style: accent })
+            }
+        }
+        v.text("key", "FIELD GUIDE", muted)
+        let tiles = [Cell.Life, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore, Cell.Water, Cell.Rock]
+        let names = ["Life", "Grass", "Hares", "Wolves", "Spores", "Water", "Rock"]
+        for j in 0..7u64 {
+            let tile = tiles[j]
+            if (tile == .Life) == (s.world.mode == .Classic) {
+                let n: u64 = 0
+                for cell in s.world.cells { if cell == tile { n += 1 } }
+                let style = label(mut v, 14.0, ink(tile))
+                let mark = glyph(tile)
+                let name = names[j]
+                v.row_ix(j, ui.Box {}) { mut v =>
+                    v.text("name", "${mark}  ${name}", style)
+                    v.space()
+                    v.text("count", "${n}", style)
+                }
+            }
+        }
+        v.space()
+        v.text("seed", "SEED  ${seed}", muted)
+    }
+}
+
+fn draw(s: App, mut v: ui.View<Msg>) {
+    let bg = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x0d1720, 1.0)), pad: ui.Insets.all(22.0)
+    })
+    let title = label(mut v, 24.0, 0xff6658)
+    let hint = label(mut v, 12.0, 0x9bb3bf)
+    let mode = s.world.mode
+    let w = s.world.width
+    let h = s.world.height
+    let speed = s.speed
+    let zoom = s.zoom
+    v.col("root", ui.Box { style: bg, h: .Fill, gap: 16.0 }) { mut v =>
+        v.key(.Space, ui.Mods {}, .Play)
+        v.key(.Right, ui.Mods {}, .Pan(4, 0))
+        v.key(.Left, ui.Mods {}, .Pan(w - 4, 0))
+        v.key(.Down, ui.Mods {}, .Pan(0, 2))
+        v.key(.Up, ui.Mods {}, .Pan(0, h - 2))
+        v.row("head", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+            v.text("brand", "BLOODLINE", title)
+            v.space()
+            button(mut v, "classic", "Classic", mode == .Classic, .Select(.Classic))
+            button(mut v, "eco", "Ecosystem", mode == .Ecosystem, .Select(.Ecosystem))
+            button(mut v, "chaos", "Chaos", mode == .Chaos, .Select(.Chaos))
+        }
+        v.row("content", ui.Box { gap: 18.0 }) { mut v =>
+            board(s, mut v)
+            stats(s, mut v)
+        }
+        v.row("controls", ui.Box { gap: 8.0 }) { mut v =>
+            button(mut v, "play", if s.playing { "Pause" } else { "Play" }, true, .Play)
+            button(mut v, "step", "Step", false, .Step)
+            button(mut v, "speed", "${speed}x", false, .Speed)
+            button(mut v, "reset", "Restart", false, .Reset)
+            button(mut v, "seed", "New seed", false, .Randomize)
+            button(mut v, "clear", "Clear", false, .Clear)
+            button(mut v, "meteor", "Meteor", false, .Meteor)
+            v.space()
+            button(mut v, "size", "${w} x ${h}", false, .Resize)
+            button(mut v, "zoom", "Zoom ${zoom}x", false, .Zoom)
+        }
+        v.text("help", "SPACE  play / pause      ARROWS  pan      CLICK  change cell      EDGES  wrap around", hint)
+    }
+}

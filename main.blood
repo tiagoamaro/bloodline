@@ -1,12 +1,137 @@
 namespace bloodline
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let world = planet(48, 24, 82741, .Classic)
-    advance(mut world)
-    for y in 0..world.height {
-        for x in 0..world.width {
-            std.sys.Stdio.write_out(glyph(world.cells[y * world.width + x]))?
-        }
-        std.sys.Stdio.write_out("\n")?
+@derive(Copy, Eq)
+enum Msg {
+    Play, Step, Pulse(u64), Speed, Reset, Randomize, Resize, Select(Mode)
+    Paint(u64), Zoom, Pan(u64, u64), Meteor, Clear
+}
+
+struct App {
+    world: World
+    playing: bool = false
+    timer: u64 = 0
+    speed: u64 = 1
+    zoom: u64 = 1
+    left: u64 = 0
+    top: u64 = 0
+    history: [u64; 32] = [0; 32]
+}
+
+fn population(w: World) -> u64 {
+    let count: u64 = 0
+    for c in w.cells {
+        if c != .Empty && c != .Water && c != .Rock { count += 1 }
     }
+    count
+}
+
+fn step(mut s: App) {
+    advance(mut s.world)
+    for i in 0..31u64 { s.history[i] = s.history[i + 1] }
+    s.history[31] = population(s.world)
+}
+
+fn restart(mut s: App, width: u64, seed: u64, mode: Mode) {
+    s.world = planet(width, width / 2, seed, mode)
+    s.top = 0
+    s.left = 0
+    s.history = [0; 32]
+    s.history[31] = population(s.world)
+}
+
+fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let w = s.world.width
+    let h = s.world.height
+    let mode = s.world.mode
+    let seed = s.world.seed
+    let schedule = false
+    match msg {
+        .Play => {
+            s.playing = !s.playing
+            s.timer += 1
+            schedule = s.playing
+        }
+        .Pulse(id) => {
+            if s.playing && id == s.timer {
+                step(mut s)
+                schedule = true
+            }
+        }
+        .Step => { s.playing = false; step(mut s) }
+        .Speed => s.speed = if s.speed == 8 { 1 } else { s.speed * 2 }
+        .Reset => restart(mut s, w, seed, mode)
+        .Randomize => restart(mut s, w, (seed * 48271) % 99991 + 1, mode)
+        .Resize => restart(mut s, if w == 224 { 56 } else { w * 2 }, seed, mode)
+        .Select(m) => restart(mut s, w, seed, m)
+        .Zoom => s.zoom = if s.zoom == 1 { 2 } else { 1 }
+        .Pan(dx, dy) => {
+            s.left = (s.left + dx) % w
+            s.top = (s.top + dy) % h
+        }
+        .Paint(i) => {
+            let c = s.world.cells[i]
+            s.world.cells[i] = if mode == .Classic {
+                if c == .Life { .Empty } else { .Life }
+            } else {
+                match c {
+                    .Empty => .Grass, .Grass => .Hare, .Hare => .Wolf
+                    .Wolf => .Spore, .Spore => .Water, .Water => .Rock
+                    _ => .Empty
+                }
+            }
+        }
+        .Clear => {
+            s.playing = false
+            s.world.cells = Vec.filled(w * h, Cell.Empty)
+            s.world.generation = 0
+            s.history = [0; 32]
+        }
+        .Meteor => {
+            let cx = roll(mut s.world.rng) * w / 100
+            let cy = roll(mut s.world.rng) * h / 100
+            for y in 0..7u64 {
+                for x in 0..7u64 {
+                    if (x + y >= 2 && x + y <= 10) && x + 4 >= y && y + 4 >= x {
+                        s.world.cells[((cy + y) % h) * w + (cx + x) % w] = .Empty
+                    }
+                }
+            }
+        }
+    }
+    if msg is .Paint(_) || msg is .Meteor { s.history[31] = population(s.world) }
+    if schedule { cmds.after(std.time.millis(400 / s.speed.to_i64()), .Pulse(s.timer)) }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    let app = App { world: planet(56, 28, 82741, .Ecosystem) }
+    app.history[31] = population(app.world)
+    provide { ui.WindowHost } {
+        ui.run("Bloodline", 1050.0, 724.0, move app, draw, on)
+    }
+}
+
+test "a paused timer cannot advance the next run" {
+    let app = App { world: planet(56, 28, 1, .Classic) }
+    let _ = on(mut app, .Play, ui.Cmds.new<Msg>())
+    let _ = on(mut app, .Play, ui.Cmds.new<Msg>())
+    let _ = on(mut app, .Play, ui.Cmds.new<Msg>())
+    let _ = on(mut app, .Pulse(1), ui.Cmds.new<Msg>())
+    assert app.world.generation == 0
+    let _ = on(mut app, .Pulse(3), ui.Cmds.new<Msg>())
+    assert app.world.generation == 1
+}
+
+test "click a cell and start playback with Space" {
+    let app = App { world: planet(56, 28, 1, .Classic) }
+    let initial = app.world.cells[0]
+    let scene = ui.Scene.open<Msg>(2048, 1050.0, 724.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    scene.input_with(mut app, .Down { x: 41.0, y: 92.0 }, draw, on)
+    scene.input_with(mut app, .Up { x: 41.0, y: 92.0 }, draw, on)
+    assert app.world.cells[0] != initial
+    scene.input_with(mut app, .Key { key: .Space }, draw, on)
+    scene.input_with(mut app, .Tick { now_ns: 500000000u64 }, draw, on)
+    assert app.world.generation == 1
 }
