@@ -48,7 +48,7 @@ Press **H** or click **Keys** for the shortcut guide. Use unmodified letter keys
 | 1 / 2 / 3 | Choose Classic, Ecosystem or Chaos |
 | Space | Start or pause |
 | N | Pause and step one generation |
-| F | Cycle speed through 1×, 2×, 4× and 8× |
+| F | Cycle speed through 1×, 2×, 4×, 8×, 16× and 32× |
 | R | Restart with the same seed, size and mode |
 | S | Generate the next seed |
 | C | Pause and clear the world |

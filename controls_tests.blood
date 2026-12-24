@@ -59,3 +59,14 @@ test "keyboard controls work in a compact window" {
     press(mut app, mut scene, '2')
     assert app.world.mode == .Ecosystem
 }
+
+test "F cycles through 32x and returns to normal speed" {
+    let app = App { world: planet(56, 28, 17, .Classic) }
+    let scene = ui.Scene.open<Msg>(SCENE_CAPACITY, WINDOW_WIDTH, WINDOW_HEIGHT)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    for expected in [2u64, 4, 8, 16, 32, 1] {
+        press(mut app, mut scene, 'f')
+        assert app.speed == expected
+    }
+}

@@ -12,9 +12,9 @@ const SEED_LIMIT: u64 = 99991
 const START_WIDTH: u64 = 56
 const MAX_WIDTH: u64 = 224
 const ASPECT_RATIO: u64 = 2
-const MAX_SPEED: u64 = 8
+const MAX_SPEED: u64 = 32
 const ZOOM_FACTOR: u64 = 2
-const STEP_MS: i64 = 400
+const STEP_NS: u64 = 400000000
 const IMPACT_MS: i64 = 850
 
 const CRATER: u64 = 7
@@ -201,7 +201,7 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Fade(id) => { if id == s.strike { s.impact = .None } }
     }
     if msg is .Paint(_) || msg is .Strike(_, _, _) { record_population(mut s) }
-    if schedule { cmds.after(std.time.millis(STEP_MS / s.speed.to_i64()), .Pulse(s.timer)) }
+    if schedule { cmds.after(std.time.nanos(STEP_NS / s.speed), .Pulse(s.timer)) }
     move cmds
 }
 
