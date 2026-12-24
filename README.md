@@ -18,16 +18,14 @@ Both views show Ecosystem seed 82741 at generation zero. Press **A** to switch w
 
 ## Run on macOS
 
-Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) and Xcode Command Line Tools 16.3 or newer. From the project folder, run
+Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) and Xcode Command Line Tools 16.3 or newer. Run these commands from the project folder so Bloodline can load [sprites.png](sprites.png).
 
 ```sh
 blood pkg fetch
 blood run
 ```
 
-Run from the project folder so Bloodline can load [sprites.png](sprites.png). Use `blood run -- --art` to start in pixel-art mode.
-
-Bloodline opens paused. Press **Space** to start. The sidebar counts the whole world, including cells outside the visible area. Each bar shows the fraction of the world covered by living cells for one generation.
+Bloodline opens paused in ASCII. Use `blood run -- --art` to start in pixel-art mode. Press **Space** to start or pause.
 
 ## Try a glider
 
@@ -43,17 +41,32 @@ Press **Step** four times. The glider moves one cell down and one cell right. Bo
 
 ## Worlds
 
+**Selecting a mode or changing world dimensions regenerates the planet from the current seed.** This discards edits and resets the generation counter. Resizing the window only changes the view.
+
 | Mode | Rules |
 | --- | --- |
 | Classic | A dead cell becomes alive with three live neighbors. A live cell survives with two or three. |
 | Ecosystem | Grass spreads over empty ground. Hares feed on grass and wolves feed on hares. Spores can spread or turn into grass. Water and rock stay fixed. |
 | Chaos | Each generation gives every cell a 7% chance of a random replacement, including terrain. Other cells follow Ecosystem rules. |
 
-All cells update together from the previous generation. Population counts include grass and spores. The chart keeps 32 generations.
+All cells update together from the previous generation. The sidebar counts living cells across the whole planet, including grass and spores. Each bar shows the fraction of the planet covered by life for one of the last 32 generations.
+
+If the sidebar disappears, enlarge the window to at least 940 × 700 points.
+
+### Edit cells
+
+Click any cell to edit it. Press **Enter** to edit the center cell. In Classic, each edit toggles life. In Ecosystem and Chaos, repeated edits cycle through the following states.
+
+```text
+Empty → Grass → Hare → Wolf → Spore → Water → Rock → Empty
+  .       *       o      @       +       ~       ^      .
+```
 
 ## Controls
 
-Press **H** or click **Keys** to open the shortcut table. It groups controls by simulation, mode, view and editing, and events. Use unmodified letter keys. The pointer changes to a hand over buttons and the zoom slider.
+Press **H** or click **Keys** to open the shortcut table. Press **H** again or **Esc** to close it. Opening the table leaves playback running.
+
+Use letter keys without modifiers. The pointer changes to a hand over buttons and the zoom slider.
 
 | Key | Action |
 | --- | --- |
@@ -65,11 +78,11 @@ Press **H** or click **Keys** to open the shortcut table. It groups controls by 
 | S | Generate the next seed |
 | C | Pause and clear the world |
 | D | Cycle dimensions through 56 × 28, 112 × 56 and 224 × 112 |
-| Z / − | Zoom in or out by one step. Z wraps from 8× to World. |
+| `Z` / `-` | Zoom in or out by one step. Z wraps from 8× to World. |
 | Arrows | Pan across the world |
-| I / J / K / L | Move the center cursor up, left, down or right by one cell |
+| I / J / K / L | Pan one cell up, left, down or right and highlight the center cell |
 | Enter | Edit the center cell. Clicking any cell edits it directly. |
-| Esc | Hide the cursor or close the guide |
+| Esc | Hide the cursor and close the guide |
 | A | Switch between ASCII and pixel art |
 | H | Toggle the shortcut guide |
 
@@ -97,7 +110,7 @@ blood build
 ./bloodline --art --headless-render preview-art.png --frames 3
 ```
 
-[world.blood](world.blood) defines the rules and seeded generator. [main.blood](main.blood) handles input and timers. [view.blood](view.blood) draws the grid and controls with Blood’s native UI toolkit.
+[world.blood](world.blood) defines the rules and seeded generator. [main.blood](main.blood) handles input and timers. [view.blood](view.blood) draws the grid and controls with Blood’s native UI toolkit. [sprites.blood](sprites.blood) loads the sprite sheet and runs the window.
 
 ## License
 
