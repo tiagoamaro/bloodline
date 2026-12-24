@@ -70,3 +70,29 @@ test "F cycles through 32x and returns to normal speed" {
         assert app.speed == expected
     }
 }
+
+test "drag zoom from the whole planet to 8x without losing the center" {
+    let app = App { world: planet(SEAM_WIDTH, SEAM_HEIGHT, 17, .Classic) }
+    let scene = ui.Scene.open<Msg>(SCENE_CAPACITY, WINDOW_WIDTH, WINDOW_HEIGHT)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    let slider = ui.Id.root().child("root").child("events").child("zoom")
+    let .Some(i) = scene.slab.shown.find(slider) else { assert false; return }
+    let rect = scene.slab.shown.presented[i]
+    let y = rect.y + rect.h / 2.0
+    let left = rect.x + 1.0
+    let right = rect.x + rect.w - 1.0
+    scene.input_with(mut app, .Down { x: left, y }, draw, on)
+    assert app.zoom == 0
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    scene.input_with(mut app, .Move { x: right, y }, draw, on)
+    scene.input_with(mut app, .Up { x: right, y }, draw, on)
+    assert app.zoom == 8
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    let center = 14 * SEAM_WIDTH + 28
+    let initial = app.world.cells[center]
+    scene.input_with(mut app, .Key { key: .Enter }, draw, on)
+    assert app.world.cells[center] != initial
+    press(mut app, mut scene, 'm')
+    assert app.world.generation == 0
+}

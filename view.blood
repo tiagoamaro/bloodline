@@ -26,6 +26,8 @@ const REGULAR_GAP: f32 = 16.0
 const COMPACT_GAP: f32 = 5.0
 const PANEL_MIN_WIDTH: f32 = 940.0
 const PANEL_MIN_HEIGHT: f32 = 700.0
+const SLIDER_WIDTH: f32 = 200.0
+const COMPACT_SLIDER_WIDTH: f32 = 120.0
 const SINGLE_ROW_WIDTH: f32 = 810.0
 const HINT_MIN_WIDTH: f32 = 710.0
 const HINT_MIN_HEIGHT: f32 = 550.0
@@ -66,10 +68,15 @@ struct Grid {
     rows: u64
 }
 
-fn visible(length: f32, pitch: f32, limit: u64, zoom: u64) -> u64 {
-    let count = (length / pitch).to_u64()
-    let zoomed = (if count > limit { limit } else { count }) / zoom
-    if zoomed < CRATER { CRATER } else { zoomed }
+fn visible(base: u64, limit: u64, zoom: u64) -> u64 {
+    if zoom == WORLD_VIEW { return limit }
+    let count = (if base > limit { limit } else { base }) / zoom
+    if count == 0 { 1 } else { count }
+}
+
+fn tile_style(mut v: ui.View<Msg>, size: f32, rgb: u32, overview: bool) -> ui.StyleId {
+    if overview { return v.style(ui.Style { bg: .Some(ui.Color.from_rgb(rgb, 1.0)) }) }
+    label(mut v, size, rgb)
 }
 
 fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
@@ -85,7 +92,8 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
     let symbol = match event {
         .Meteor => "*", .Tornado => "@", .Earthquake => "/", .Tsunami => "~"
     }
-    let flash = label(mut v, size, color)
+    let overview = s.zoom == WORLD_VIEW
+    let flash = tile_style(mut v, size, color, overview)
     let cursor = v.style(ui.Style {
         bg: .Some(ui.Color.from_rgb(CREAM, 1.0))
         color: .Some(ui.Color.from_rgb(GRID_BACKGROUND, 1.0))
@@ -93,7 +101,7 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
     })
     let tiles = [Cell.Empty, Cell.Life, Cell.Water, Cell.Rock, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore]
     let styles: Vec<ui.StyleId> = []
-    for tile in tiles { styles.push(label(mut v, size, ink(tile))) }
+    for tile in tiles { styles.push(tile_style(mut v, size, ink(tile), overview)) }
     let field = v.style(ui.Style {
         bg: .Some(ui.Color.from_rgb(GRID_BACKGROUND, 1.0))
         radius: PANEL_RADIUS, pad: ui.Insets.all(GRID_PAD)
@@ -117,7 +125,11 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
                     let mark = if hit { symbol } else { glyph(cell) }
                     let aimed = s.cursor && x == grid.cols / 2 && y == grid.rows / 2
                     let style = if aimed { cursor } else if hit { flash } else { styles[index] }
-                    v.text_box("x${x}", mark, .Fixed(dx), .Fill, style)
+                    if overview {
+                        v.rect("x${x}", ui.Box { w: .Fixed(dx), h: .Fill, style })
+                    } else {
+                        v.text_box("x${x}", mark, .Fixed(dx), .Fill, style)
+                    }
                     v.on_click(.Paint(i))
                 }
             }
@@ -182,15 +194,18 @@ fn draw(s: App, mut v: ui.View<Msg>) {
     let available_h = height - OUTER_PAD - BOTTOM_PAD - control_rows * (CONTROL_HEIGHT + gap) - gap
     let gw = if available_w < MIN_GRID_WIDTH { MIN_GRID_WIDTH } else { available_w }
     let gh = if available_h < MIN_GRID_HEIGHT { MIN_GRID_HEIGHT } else { available_h }
+    let base_cols = ((gw - 2.0 * GRID_PAD) / CELL_WIDTH).to_u64()
+    let base_rows = ((gh - 2.0 * GRID_PAD) / CELL_HEIGHT).to_u64()
     let grid = Grid {
         width: gw, height: gh
-        cols: visible(gw - 2.0 * GRID_PAD, CELL_WIDTH, s.world.width, s.zoom)
-        rows: visible(gh - 2.0 * GRID_PAD, CELL_HEIGHT, s.world.height, s.zoom)
+        cols: visible(base_cols, s.world.width, s.zoom)
+        rows: visible(base_rows, s.world.height, s.zoom)
     }
     let bg = v.style(ui.Style {
         bg: .Some(ui.Color.from_rgb(0x0d1720, 1.0)), pad: ui.Insets.all(OUTER_PAD)
     })
     let title = label(mut v, 24.0, 0xff6658)
+    let title_small = label(mut v, 14.0, CREAM)
     let hint = label(mut v, 12.0, 0x9bb3bf)
     let mode = s.world.mode
     let w = s.world.width
@@ -199,6 +214,10 @@ fn draw(s: App, mut v: ui.View<Msg>) {
     let zoom = s.zoom
     v.col("root", ui.Box { style: bg, h: .Fill, gap }) { mut v =>
         shortcuts(s, mut v, grid)
+        let next = if zoom == MAX_ZOOM { WORLD_VIEW } else { zoom + 1 }
+        let previous = if zoom == WORLD_VIEW { WORLD_VIEW } else { zoom - 1 }
+        v.key(.Char { ch: 'z' }, ui.Mods {}, .Zoom(next, base_cols, base_rows))
+        v.key(.Char { ch: '-' }, ui.Mods {}, .Zoom(previous, base_cols, base_rows))
         v.key(.Space, ui.Mods {}, .Play)
         v.key(.Right, ui.Mods {}, .Pan(PAN_COLS, 0))
         v.key(.Left, ui.Mods {}, .Pan(w - PAN_COLS, 0))
@@ -227,31 +246,38 @@ fn draw(s: App, mut v: ui.View<Msg>) {
             button(mut v, "speed", "${speed}x", false, .Speed)
             button(mut v, "reset", "Restart", false, .Reset)
             button(mut v, "seed", "New seed", false, .Randomize)
-            if !split { tools(mut v, grid, w, h, zoom) }
+            if !split { tools(mut v, grid, w, h) }
         }
         if split {
             v.row("tools", ui.Box { gap: CONTROL_GAP }) { mut v =>
-                tools(mut v, grid, w, h, zoom)
+                tools(mut v, grid, w, h)
             }
         }
         v.row("events", ui.Box { gap: CONTROL_GAP, align: .Center }) { mut v =>
             button(mut v, "tornado", "Tornado", false, .Strike(.Tornado, grid.cols, grid.rows))
             button(mut v, "earthquake", "Earthquake", false, .Strike(.Earthquake, grid.cols, grid.rows))
             button(mut v, "tsunami", "Tsunami", false, .Strike(.Tsunami, grid.cols, grid.rows))
-            if help {
-                v.space()
-                v.text("help", "SPACE  play     ARROWS  pan     H  shortcuts", hint)
+            v.space()
+            let spec = ui.kit.SliderSpec {
+                max: MAX_ZOOM.to_f32(), step: 1.0
+                width: if help { SLIDER_WIDTH } else { COMPACT_SLIDER_WIDTH }
             }
+            v.text("world", "World", hint)
+            ui.kit.slider(mut v, "zoom", "Zoom", zoom.to_f32(), spec, .Dark, |value: f32| -> Msg {
+                .Zoom(value.to_u64(), base_cols, base_rows)
+            })
+            v.text("max", "${MAX_ZOOM}x", hint)
+            let level = if zoom == WORLD_VIEW { "World" } else { "${zoom}x" }
+            v.text_box("level", level, .Fixed(52.0), .Fixed(20.0), title_small)
         }
     }
 }
 
-fn tools(mut v: ui.View<Msg>, grid: Grid, w: u64, h: u64, zoom: u64) {
+fn tools(mut v: ui.View<Msg>, grid: Grid, w: u64, h: u64) {
     button(mut v, "clear", "Clear", false, .Clear)
     button(mut v, "meteor", "Meteor", false, .Strike(.Meteor, grid.cols, grid.rows))
     v.space()
     button(mut v, "size", "${w} x ${h}", false, .Resize)
-    button(mut v, "zoom", "Zoom ${zoom}x", false, .Zoom)
 }
 
 fn shortcuts(s: App, mut v: ui.View<Msg>, grid: Grid) {
@@ -270,7 +296,6 @@ fn shortcuts(s: App, mut v: ui.View<Msg>, grid: Grid) {
     v.key(.Char { ch: 's' }, ui.Mods {}, .Randomize)
     v.key(.Char { ch: 'd' }, ui.Mods {}, .Resize)
     v.key(.Char { ch: 'c' }, ui.Mods {}, .Clear)
-    v.key(.Char { ch: 'z' }, ui.Mods {}, .Zoom)
     v.key(.Char { ch: 'h' }, ui.Mods {}, .Keys)
     v.key(.Char { ch: 'i' }, ui.Mods {}, .Aim(0, h - 1))
     v.key(.Char { ch: 'j' }, ui.Mods {}, .Aim(w - 1, 0))
@@ -288,7 +313,7 @@ fn key_guide(mut v: ui.View<Msg>, grid: Grid) {
         "1 Classic   2 Ecosystem   3 Chaos",
         "Space Play/pause   N Step   F Speed",
         "R Restart   S New seed   C Clear",
-        "D Dimensions   Z Zoom   Arrows Pan",
+        "D Size   Z / - Zoom   Arrows Pan",
         "M Meteor   T Tornado",
         "E Earthquake   W Tsunami",
         "I J K L Aim up / left / down / right",

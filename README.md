@@ -53,12 +53,14 @@ Press **H** or click **Keys** for the shortcut guide. Use unmodified letter keys
 | S | Generate the next seed |
 | C | Pause and clear the world |
 | D | Cycle dimensions through 56 × 28, 112 × 56 and 224 × 112 |
-| Z | Toggle 1× and 2× zoom |
+| Z / − | Zoom in or out by one step. Z wraps from 8× to World. |
 | Arrows | Pan across the world |
 | I / J / K / L | Move the center cursor up, left, down or right by one cell |
 | Enter | Edit the center cell. Clicking any cell edits it directly. |
 | Esc | Hide the cursor or close the guide |
 | H | Toggle the shortcut guide |
+
+Drag the zoom slider between **World** and **8×**. World fits the entire planet in the window. The center cell stays in place as you zoom.
 
 ## Events
 

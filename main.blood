@@ -3,7 +3,7 @@ namespace bloodline
 @derive(Copy, Eq)
 enum Msg {
     Play, Step, Pulse(u64), Speed, Reset, Randomize, Resize, Select(Mode)
-    Paint(u64), Zoom, Pan(u64, u64), Strike(Event, u64, u64), Clear, Fade(u64)
+    Paint(u64), Zoom(u64, u64, u64), Pan(u64, u64), Strike(Event, u64, u64), Clear, Fade(u64)
     Keys, Aim(u64, u64), HideCursor
 }
 
@@ -13,7 +13,8 @@ const START_WIDTH: u64 = 56
 const MAX_WIDTH: u64 = 224
 const ASPECT_RATIO: u64 = 2
 const MAX_SPEED: u64 = 32
-const ZOOM_FACTOR: u64 = 2
+const WORLD_VIEW: u64 = 0
+const MAX_ZOOM: u64 = 8
 const STEP_NS: u64 = 400000000
 const IMPACT_MS: i64 = 850
 
@@ -38,19 +39,23 @@ struct Impact {
 
 fn affected(p: Impact, x: u64, y: u64) -> bool {
     if x >= p.width || y >= p.height { return false }
+    // Compress event shapes when a zoomed viewport is smaller than the footprint.
+    let local_x = if p.width < CRATER { (2 * x + 1) * CRATER / (2 * p.width) } else { x }
+    let local_y = if p.height < CRATER { (2 * y + 1) * CRATER / (2 * p.height) } else { y }
     match p.event {
-        .Meteor => inside_crater(x, y)
+        .Meteor => inside_crater(local_x, local_y)
         .Tornado => {
             let center = FUNNEL_RADIUS + SWAY[(y + p.phase) % SWAY.len()]
             let radius = FUNNEL_RADIUS - y * (FUNNEL_RADIUS + 1) / p.height
-            x + radius >= center && x <= center + radius
+            local_x + radius >= center && local_x <= center + radius
         }
         .Earthquake => {
             let edge = 1 + FAULT[(x + p.phase) % FAULT.len()]
-            y == edge || y == edge + 1
+            let start = edge * p.height / CRATER
+            y == start || y == start + 1
         }
         .Tsunami => {
-            y >= SWAY[(x + p.phase) % SWAY.len()]
+            local_y >= SWAY[(x + p.phase) % SWAY.len()]
         }
     }
 }
@@ -58,6 +63,8 @@ fn affected(p: Impact, x: u64, y: u64) -> bool {
 fn strike(mut s: App, event: Event, cols: u64, rows: u64) {
     let width = if event == .Meteor || event == .Tornado { CRATER } else { cols }
     let height = if event == .Tornado { rows } else { CRATER }
+    if width > cols { width = cols }
+    if height > rows { height = rows }
     let dx = roll(mut s.world.rng) * (cols - width + 1) / PERCENT
     let dy = roll(mut s.world.rng) * (rows - height + 1) / PERCENT
     let w = s.world.width
@@ -170,7 +177,13 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Randomize => restart(mut s, w, (seed * RNG_MULTIPLIER) % SEED_LIMIT + 1, mode)
         .Resize => restart(mut s, if w == MAX_WIDTH { START_WIDTH } else { w * 2 }, seed, mode)
         .Select(m) => restart(mut s, w, seed, m)
-        .Zoom => s.zoom = if s.zoom == 1 { ZOOM_FACTOR } else { 1 }
+        .Zoom(level, base_cols, base_rows) => {
+            let cx = s.left + visible(base_cols, w, s.zoom) / 2
+            let cy = s.top + visible(base_rows, h, s.zoom) / 2
+            s.left = (cx + w - visible(base_cols, w, level) / 2) % w
+            s.top = (cy + h - visible(base_rows, h, level) / 2) % h
+            s.zoom = level
+        }
         .Pan(dx, dy) => {
             s.left = (s.left + dx) % w
             s.top = (s.top + dy) % h
