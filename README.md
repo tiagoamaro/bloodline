@@ -147,3 +147,42 @@ blood build
 ## License
 
 The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](assets/banner.png), [sprite sheet](assets/sprites.png) and all four previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.
+
+## Benchmarks
+
+Rust ran the default 56 × 28 Ecosystem simulation **3.19× as fast as Blood**. Rust also led in Chaos. Blood ran Classic **1.29–1.30× as fast as Rust** across all three board sizes.
+
+These results are for commit `f89e28f` on an Apple M4 Pro running macOS 27.3, with Blood 0.0.21 and Rust 1.99.1.
+
+### Simulation
+
+Lower times are better. Both engines produced identical final ASCII boards in every run.
+
+| Mode | Board | Blood (µs/generation) | Rust (µs/generation) | Faster engine |
+| --- | ---: | ---: | ---: | ---: |
+| Classic | 56 × 28 | 13.21 | 17.11 | Blood 1.29× |
+| Classic | 112 × 56 | 53.20 | 68.64 | Blood 1.29× |
+| Classic | 224 × 112 | 211.43 | 275.35 | Blood 1.30× |
+| Ecosystem | 56 × 28 | 41.98 | 13.17 | Rust 3.19× |
+| Ecosystem | 112 × 56 | 167.91 | 55.92 | Rust 3.00× |
+| Ecosystem | 224 × 112 | 663.07 | 215.16 | Rust 3.08× |
+| Chaos | 56 × 28 | 55.04 | 15.92 | Rust 3.46× |
+| Chaos | 112 × 56 | 222.26 | 63.17 | Rust 3.52× |
+| Chaos | 224 × 112 | 879.43 | 244.08 | Rust 3.60× |
+
+Temporary command-line drivers called Blood’s `advance` and Rust’s `World::step` directly, without rendering or history tracking. The drivers used `blood build --release` and `rustc --edition 2024 -O`.
+
+Each board ran for 128 generations. Starting at seed 82741, the small, medium and large boards used 16, 4 and 1 consecutive seeds respectively. Each run repeated its seed set four times for 12,845,056 cell updates.
+
+After one warm-up, we alternated engine order over seven timed runs per case. We subtracted the median runtime with zero steps from the median full runtime, then divided by the number of generations. This accounts for process startup, board setup and output.
+
+### Headless preview export
+
+Both release builds exported the same 2100 × 1448 PNGs byte for byte. Each time includes startup, graphics initialization and PNG output. These measurements don’t predict interactive frame rates.
+
+| Preview | Blood (ms) | Rust (ms) | Faster engine |
+| --- | ---: | ---: | ---: |
+| ASCII | 72.57 | 59.86 | Rust 1.21× |
+| Pixel art | 88.96 | 65.20 | Rust 1.36× |
+
+Each result is the median of ten runs after one warm-up, alternating engine order. Both builds used `--headless-render <path> --frames 1` with seed 82741 at generation zero. Pixel art also used `--art`.
