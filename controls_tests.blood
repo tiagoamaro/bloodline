@@ -1,0 +1,60 @@
+namespace bloodline
+
+fn press(mut app: App, mut scene: ui.Scene<Msg>, ch: u32) {
+    scene.input_with(mut app, .Key { key: .Char { ch } }, draw, on)
+}
+
+test "disaster keys strike only the visible area across both seams" {
+    let keys: [u32; 3] = ['t', 'e', 'w']
+    for key in keys {
+        let app = App { world: planet(224, 112, 17, .Ecosystem), zoom: 2, left: 212, top: 106 }
+        app.world.cells = Vec.filled(224 * 112, Cell.Grass)
+        let scene = ui.Scene.open<Msg>(2048, 1050.0, 724.0)
+        let shell = ui.FakeShell {}
+        let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+        press(mut app, mut scene, key)
+        let expected = if key == 't' { Cell.Empty } else if key == 'e' { Cell.Rock } else { Cell.Water }
+        let hits: u64 = 0
+        for y in 0..112u64 {
+            for x in 0..224u64 {
+                if app.world.cells[y * 224 + x] == expected {
+                    assert (x + 12) % 224 < 28 && (y + 6) % 112 < 14
+                    hits += 1
+                }
+            }
+        }
+        assert hits > 0
+        assert population(app.world) == 224 * 112 - hits
+    }
+}
+
+test "keyboard controls work in a compact window" {
+    let app = App { world: planet(56, 28, 17, .Ecosystem) }
+    let scene = ui.Scene.open<Msg>(2048, 600.0, 500.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    press(mut app, mut scene, '1')
+    assert app.world.mode == .Classic
+    press(mut app, mut scene, 'c')
+    assert population(app.world) == 0
+    press(mut app, mut scene, 'l')
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    scene.input_with(mut app, .Key { key: .Enter }, draw, on)
+    assert app.world.cells[7 * 56 + 21] == .Life
+    press(mut app, mut scene, 'n')
+    assert app.world.generation == 1
+    press(mut app, mut scene, 'r')
+    assert app.world.generation == 0 && population(app.world) > 0
+    press(mut app, mut scene, 'z')
+    assert app.zoom == 2
+    press(mut app, mut scene, 'f')
+    assert app.speed == 2
+    press(mut app, mut scene, 'd')
+    assert app.world.width == 112
+    press(mut app, mut scene, 's')
+    assert app.world.seed != 17
+    press(mut app, mut scene, '3')
+    assert app.world.mode == .Chaos
+    press(mut app, mut scene, '2')
+    assert app.world.mode == .Ecosystem
+}

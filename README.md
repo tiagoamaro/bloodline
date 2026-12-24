@@ -41,18 +41,35 @@ All cells update together from the previous generation. Population counts includ
 
 ## Controls
 
-| Control | Action |
+Press **H** or click **Keys** for the shortcut guide. Use unmodified letter keys.
+
+| Key | Action |
 | --- | --- |
-| Space or Play | Start or pause |
-| Step | Pause and advance one generation |
-| Speed multiplier | Cycle through 1×, 2×, 4× and 8× |
-| Click a cell | Toggle life in Classic or cycle through species and terrain |
-| Restart | Regenerate the current seed with the same size and mode |
-| New seed | Advance to the next deterministic seed |
-| Clear | Pause and empty the world |
-| Meteor | Clear a random patch in view. Orange stars briefly mark the impact. |
-| Dimensions | Regenerate at 56 × 28, 112 × 56 or 224 × 112 |
-| Zoom and arrow keys | Switch between 1× and 2× and pan across the world |
+| 1 / 2 / 3 | Choose Classic, Ecosystem or Chaos |
+| Space | Start or pause |
+| N | Pause and step one generation |
+| F | Cycle speed through 1×, 2×, 4× and 8× |
+| R | Restart with the same seed, size and mode |
+| S | Generate the next seed |
+| C | Pause and clear the world |
+| D | Cycle dimensions through 56 × 28, 112 × 56 and 224 × 112 |
+| Z | Toggle 1× and 2× zoom |
+| Arrows | Pan across the world |
+| I / J / K / L | Move the center cursor up, left, down or right by one cell |
+| Enter | Edit the center cell. Clicking any cell edits it directly. |
+| Esc | Hide the cursor or close the guide |
+| H | Toggle the shortcut guide |
+
+## Events
+
+Events strike inside the current view, even when it wraps across an edge. Colored symbols briefly mark each impact. In Classic, every event clears the affected cells.
+
+| Key | Event | Ecosystem and Chaos |
+| --- | --- | --- |
+| M | Meteor | Clear a round crater |
+| T | Tornado | Clear a winding path that narrows from top to bottom |
+| E | Earthquake | Raise a jagged ridge of rock |
+| W | Tsunami | Flood a band of cells with water |
 
 ## Development
 

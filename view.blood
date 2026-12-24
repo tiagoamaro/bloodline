@@ -41,7 +41,19 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
     let dx = (grid.width - 28.0) / grid.cols.to_f32()
     let dy = (grid.height - 28.0) / grid.rows.to_f32()
     let size = if dx * 1.15 < dy * 0.83 { dx * 1.15 } else { dy * 0.83 }
-    let flash = label(mut v, size, 0xffa34d)
+    let event = if s.impact is .Some(p) { p.event } else { Event.Meteor }
+    let color: u32 = match event {
+        .Meteor => 0xffa34d, .Tornado => 0xd7b0ff, .Earthquake => 0xff7959, .Tsunami => 0x5edfff
+    }
+    let symbol = match event {
+        .Meteor => "*", .Tornado => "@", .Earthquake => "/", .Tsunami => "~"
+    }
+    let flash = label(mut v, size, color)
+    let cursor = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0xffe5aa, 1.0))
+        color: .Some(ui.Color.from_rgb(0x070e16, 1.0))
+        font: ui.Font.sized(size, ui.FACE_MONO)
+    })
     let tiles = [Cell.Empty, Cell.Life, Cell.Water, Cell.Rock, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore]
     let styles: Vec<ui.StyleId> = []
     for tile in tiles { styles.push(label(mut v, size, ink(tile))) }
@@ -63,10 +75,11 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
                     if s.impact is .Some(p) {
                         let dx = (col + s.world.width - p.left) % s.world.width
                         let dy = (row + s.world.height - p.top) % s.world.height
-                        hit = inside_crater(dx, dy)
+                        hit = affected(p, dx, dy)
                     }
-                    let mark = if hit { "*" } else { glyph(cell) }
-                    let style = if hit { flash } else { styles[index] }
+                    let mark = if hit { symbol } else { glyph(cell) }
+                    let aimed = s.cursor && x == grid.cols / 2 && y == grid.rows / 2
+                    let style = if aimed { cursor } else if hit { flash } else { styles[index] }
                     v.text_box("x${x}", mark, .Fixed(dx), .Fill, style)
                     v.on_click(.Paint(i))
                 }
@@ -127,8 +140,9 @@ fn draw(s: App, mut v: ui.View<Msg>) {
     let split = width < 810.0
     let help = width >= 710.0 && height >= 550.0
     let available_w = width - 44.0 - (if sidebar { 248.0 } else { 0.0 })
-    let available_h = height - 140.0 - (if split { 48.0 } else { 0.0 })
-        - (if help { 52.0 } else { 0.0 })
+    let gap: f32 = if help { 16.0 } else { 5.0 }
+    let available_h = height - 192.0 - (if split { 32.0 + gap } else { 0.0 })
+        + (16.0 - gap) * 4.0
     let gw = if available_w < 126.0 { 126.0 } else { available_w }
     let gh = if available_h < 154.0 { 154.0 } else { available_h }
     let grid = Grid {
@@ -146,7 +160,8 @@ fn draw(s: App, mut v: ui.View<Msg>) {
     let h = s.world.height
     let speed = s.speed
     let zoom = s.zoom
-    v.col("root", ui.Box { style: bg, h: .Fill, gap: 16.0 }) { mut v =>
+    v.col("root", ui.Box { style: bg, h: .Fill, gap }) { mut v =>
+        shortcuts(s, mut v, grid)
         v.key(.Space, ui.Mods {}, .Play)
         v.key(.Right, ui.Mods {}, .Pan(4, 0))
         v.key(.Left, ui.Mods {}, .Pan(w - 4, 0))
@@ -154,7 +169,8 @@ fn draw(s: App, mut v: ui.View<Msg>) {
         v.key(.Up, ui.Mods {}, .Pan(0, h - 2))
         v.row("head", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
             if width >= 535.0 { v.text("brand", "BLOODLINE", title) }
-            if !sidebar && width >= 700.0 {
+            button(mut v, "keys", "Keys H", s.keys, .Keys)
+            if !sidebar && width >= 785.0 {
                 let gen = s.world.generation
                 let pop = population(s.world)
                 v.text("counts", "GEN ${gen}   POP ${pop}", hint)
@@ -165,7 +181,7 @@ fn draw(s: App, mut v: ui.View<Msg>) {
             button(mut v, "chaos", "Chaos", mode == .Chaos, .Select(.Chaos))
         }
         v.row("content", ui.Box { gap: 18.0 }) { mut v =>
-            board(s, mut v, grid)
+            if s.keys { key_guide(mut v, grid) } else { board(s, mut v, grid) }
             if sidebar { stats(s, mut v, grid.height) }
         }
         v.row("controls", ui.Box { gap: 8.0 }) { mut v =>
@@ -181,16 +197,68 @@ fn draw(s: App, mut v: ui.View<Msg>) {
                 tools(mut v, grid, w, h, zoom)
             }
         }
-        if help {
-            v.text("help", "SPACE  play / pause      ARROWS  pan      CLICK  change cell      EDGES  wrap around", hint)
+        v.row("events", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            button(mut v, "tornado", "Tornado", false, .Strike(.Tornado, grid.cols, grid.rows))
+            button(mut v, "earthquake", "Earthquake", false, .Strike(.Earthquake, grid.cols, grid.rows))
+            button(mut v, "tsunami", "Tsunami", false, .Strike(.Tsunami, grid.cols, grid.rows))
+            if help {
+                v.space()
+                v.text("help", "SPACE  play     ARROWS  pan     H  shortcuts", hint)
+            }
         }
     }
 }
 
 fn tools(mut v: ui.View<Msg>, grid: Grid, w: u64, h: u64, zoom: u64) {
     button(mut v, "clear", "Clear", false, .Clear)
-    button(mut v, "meteor", "Meteor", false, .Meteor(grid.cols, grid.rows))
+    button(mut v, "meteor", "Meteor", false, .Strike(.Meteor, grid.cols, grid.rows))
     v.space()
     button(mut v, "size", "${w} x ${h}", false, .Resize)
     button(mut v, "zoom", "Zoom ${zoom}x", false, .Zoom)
+}
+
+fn shortcuts(s: App, mut v: ui.View<Msg>, grid: Grid) {
+    let w = s.world.width
+    let h = s.world.height
+    let row = (s.top + grid.rows / 2) % h
+    let col = (s.left + grid.cols / 2) % w
+    v.key(.Enter, ui.Mods {}, .Paint(row * w + col))
+    v.key(.Escape, ui.Mods {}, .HideCursor)
+    v.key(.Char { ch: '1' }, ui.Mods {}, .Select(.Classic))
+    v.key(.Char { ch: '2' }, ui.Mods {}, .Select(.Ecosystem))
+    v.key(.Char { ch: '3' }, ui.Mods {}, .Select(.Chaos))
+    v.key(.Char { ch: 'n' }, ui.Mods {}, .Step)
+    v.key(.Char { ch: 'f' }, ui.Mods {}, .Speed)
+    v.key(.Char { ch: 'r' }, ui.Mods {}, .Reset)
+    v.key(.Char { ch: 's' }, ui.Mods {}, .Randomize)
+    v.key(.Char { ch: 'd' }, ui.Mods {}, .Resize)
+    v.key(.Char { ch: 'c' }, ui.Mods {}, .Clear)
+    v.key(.Char { ch: 'z' }, ui.Mods {}, .Zoom)
+    v.key(.Char { ch: 'h' }, ui.Mods {}, .Keys)
+    v.key(.Char { ch: 'i' }, ui.Mods {}, .Aim(0, h - 1))
+    v.key(.Char { ch: 'j' }, ui.Mods {}, .Aim(w - 1, 0))
+    v.key(.Char { ch: 'k' }, ui.Mods {}, .Aim(0, 1))
+    v.key(.Char { ch: 'l' }, ui.Mods {}, .Aim(1, 0))
+    v.key(.Char { ch: 'm' }, ui.Mods {}, .Strike(.Meteor, grid.cols, grid.rows))
+    v.key(.Char { ch: 't' }, ui.Mods {}, .Strike(.Tornado, grid.cols, grid.rows))
+    v.key(.Char { ch: 'e' }, ui.Mods {}, .Strike(.Earthquake, grid.cols, grid.rows))
+    v.key(.Char { ch: 'w' }, ui.Mods {}, .Strike(.Tsunami, grid.cols, grid.rows))
+}
+
+fn key_guide(mut v: ui.View<Msg>, grid: Grid) {
+    let style = label(mut v, 13.0, 0xffe5aa)
+    let lines = [
+        "1 Classic   2 Ecosystem   3 Chaos",
+        "Space Play/pause   N Step   F Speed",
+        "R Restart   S New seed   C Clear",
+        "D Dimensions   Z Zoom   Arrows Pan",
+        "M Meteor   T Tornado",
+        "E Earthquake   W Tsunami",
+        "I J K L Aim up / left / down / right",
+        "Enter Edit center   Esc Hide cursor",
+        "H Show or hide shortcuts"
+    ]
+    v.col("guide", ui.Box { w: .Fixed(grid.width), h: .Fixed(grid.height), gap: 2.0 }) { mut v =>
+        for i in 0..9u64 { v.text("line${i}", lines[i], style) }
+    }
 }
