@@ -24,6 +24,7 @@ fn button(mut v: ui.View<Msg>, key: str, title: str, active: bool, msg: Msg) {
 }
 
 fn board(s: App, mut v: ui.View<Msg>) {
+    let flash = label(mut v, 15.0 * s.zoom.to_f32(), 0xffa34d)
     let scale = s.zoom.to_f32()
     let tiles = [Cell.Empty, Cell.Life, Cell.Water, Cell.Rock, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore]
     let styles: Vec<ui.StyleId> = []
@@ -33,16 +34,24 @@ fn board(s: App, mut v: ui.View<Msg>) {
         radius: 12.0, pad: ui.Insets.all(14.0)
     })
     v.col("map", ui.Box { w: .Fixed(756.0), style: field }) { mut v =>
-        for y in 0..(28 / s.zoom) {
+        for y in 0..(VIEW_ROWS / s.zoom) {
             v.row_ix(y, ui.Box { h: .Fixed(18.0 * scale) }) { mut v =>
-                for x in 0..(56 / s.zoom) {
+                for x in 0..(VIEW_COLS / s.zoom) {
                     let row = (y + s.top) % s.world.height
                     let col = (x + s.left) % s.world.width
                     let i = row * s.world.width + col
                     let cell = s.world.cells[i]
                     let index: u64 = 0
                     for j in 0..8u64 { if cell == tiles[j] { index = j } }
-                    v.text_box("x${x}", glyph(cell), .Fixed(13.0 * scale), .Fill, styles[index])
+                    let hit = false
+                    if s.impact is .Some(p) {
+                        let dx = (col + s.world.width - p.left) % s.world.width
+                        let dy = (row + s.world.height - p.top) % s.world.height
+                        hit = inside_crater(dx, dy)
+                    }
+                    let mark = if hit { "*" } else { glyph(cell) }
+                    let style = if hit { flash } else { styles[index] }
+                    v.text_box("x${x}", mark, .Fixed(13.0 * scale), .Fill, style)
                     v.on_click(.Paint(i))
                 }
             }

@@ -50,7 +50,7 @@ All cells update together from the previous generation. Population counts includ
 | Restart | Regenerate the current seed with the same size and mode |
 | New seed | Advance to the next deterministic seed |
 | Clear | Pause and empty the world |
-| Meteor | Clear a patch at a random location |
+| Meteor | Clear a random patch in view. Orange stars briefly mark the impact. |
 | Dimensions | Regenerate at 56 × 28, 112 × 56 or 224 × 112 |
 | Zoom and arrow keys | Switch between 1× and 2× and pan across the world |
 

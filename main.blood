@@ -3,10 +3,23 @@ namespace bloodline
 @derive(Copy, Eq)
 enum Msg {
     Play, Step, Pulse(u64), Speed, Reset, Randomize, Resize, Select(Mode)
-    Paint(u64), Zoom, Pan(u64, u64), Meteor, Clear
+    Paint(u64), Zoom, Pan(u64, u64), Meteor, Clear, Fade(u64)
+}
+
+const VIEW_COLS: u64 = 56
+const VIEW_ROWS: u64 = 28
+const CRATER: u64 = 7
+
+@derive(Copy)
+struct Impact { left: u64, top: u64 }
+
+fn inside_crater(x: u64, y: u64) -> bool {
+    x < CRATER && y < CRATER && x + y >= 2 && x + y <= 10 && x + 4 >= y && y + 4 >= x
 }
 
 struct App {
+    impact: Option<Impact> = .None
+    strike: u64 = 0
     world: World
     playing: bool = false
     timer: u64 = 0
@@ -32,6 +45,7 @@ fn step(mut s: App) {
 }
 
 fn restart(mut s: App, width: u64, seed: u64, mode: Mode) {
+    s.impact = .None
     s.world = planet(width, width / 2, seed, mode)
     s.top = 0
     s.left = 0
@@ -81,22 +95,29 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
             }
         }
         .Clear => {
+            s.impact = .None
             s.playing = false
             s.world.cells = Vec.filled(w * h, Cell.Empty)
             s.world.generation = 0
             s.history = [0; 32]
         }
         .Meteor => {
-            let cx = roll(mut s.world.rng) * w / 100
-            let cy = roll(mut s.world.rng) * h / 100
-            for y in 0..7u64 {
-                for x in 0..7u64 {
-                    if (x + y >= 2 && x + y <= 10) && x + 4 >= y && y + 4 >= x {
-                        s.world.cells[((cy + y) % h) * w + (cx + x) % w] = .Empty
+            let dx = roll(mut s.world.rng) * (VIEW_COLS / s.zoom - CRATER + 1) / 100
+            let dy = roll(mut s.world.rng) * (VIEW_ROWS / s.zoom - CRATER + 1) / 100
+            let left = (s.left + dx) % w
+            let top = (s.top + dy) % h
+            for y in 0..CRATER {
+                for x in 0..CRATER {
+                    if inside_crater(x, y) {
+                        s.world.cells[((top + y) % h) * w + (left + x) % w] = .Empty
                     }
                 }
             }
+            s.impact = .Some(Impact { left, top })
+            s.strike += 1
+            cmds.after(std.time.millis(850), .Fade(s.strike))
         }
+        .Fade(id) => { if id == s.strike { s.impact = .None } }
     }
     if msg is .Paint(_) || msg is .Meteor { s.history[31] = population(s.world) }
     if schedule { cmds.after(std.time.millis(400 / s.speed.to_i64()), .Pulse(s.timer)) }
@@ -134,4 +155,29 @@ test "click a cell and start playback with Space" {
     scene.input_with(mut app, .Key { key: .Space }, draw, on)
     scene.input_with(mut app, .Tick { now_ns: 500000000u64 }, draw, on)
     assert app.world.generation == 1
+}
+
+test "Meteor button clears a full crater in the zoomed view across a seam" {
+    let app = App { world: planet(224, 112, 82741, .Classic), zoom: 2, left: 212, top: 106 }
+    app.world.cells = Vec.filled(224 * 112, Cell.Life)
+    let scene = ui.Scene.open<Msg>(2048, 1050.0, 724.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    let button = ui.Id.root().child("root").child("controls").child("meteor")
+    let .Some(i) = scene.slab.shown.find(button) else { assert false; return }
+    let rect = scene.slab.shown.presented[i]
+    let x = rect.x + rect.w / 2.0
+    let y = rect.y + rect.h / 2.0
+    scene.input_with(mut app, .Down { x, y }, draw, on)
+    scene.input_with(mut app, .Up { x, y }, draw, on)
+    assert population(app.world) == 224 * 112 - 37
+    let cleared: u64 = 0
+    for dy in 0..14u64 {
+        for dx in 0..28u64 {
+            let row = (106 + dy) % 112
+            let col = (212 + dx) % 224
+            if app.world.cells[row * 224 + col] == .Empty { cleared += 1 }
+        }
+    }
+    assert cleared == 37
 }
