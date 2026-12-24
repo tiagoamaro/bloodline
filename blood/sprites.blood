@@ -15,7 +15,7 @@ fn sprite_index(cell: Cell) -> u64 {
 }
 
 fn load_tiles(mut window: ui.Window) -> Vec<ui.ImageId> needs { ui.WindowHost, std.sys.Fs } {
-    let bytes = std.sys.Fs.read("sprites.png") catch { std.sys.IoError { .. } => { return [] } }
+    let bytes = std.sys.Fs.read("../assets/sprites.png") catch { std.sys.IoError { .. } => { return [] } }
     let sheet = image.png_decode(bytes.view_of(), image.Caps.default(), .Libpng) catch {
         image.Error.Malformed => { return [] }
         image.Error.Unsupported => { return [] }
@@ -48,7 +48,7 @@ fn run_game(mut app: App) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, 
     defer window.close()
     app.tiles = load_tiles(mut window)
     if app.tiles.len() == 0 {
-        std.sys.Stdio.write_out("Cannot load sprites.png. Run Bloodline from the project folder.\n") ?? ()
+        std.sys.Stdio.write_out("Cannot load sprites.png. Run Bloodline from the blood folder.\n") ?? ()
         return 3
     }
     let args = std.os.args()

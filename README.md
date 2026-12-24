@@ -1,4 +1,4 @@
-![Bloodline, a red planet above a pixel-art valley](banner.png)
+![Bloodline, a red planet above a pixel-art valley](assets/banner.png)
 
 # Bloodline
 
@@ -10,17 +10,18 @@ Both views show Ecosystem seed 82741 at generation zero. Press **A** to switch w
 
 ### ASCII
 
-![ASCII map with colored characters for grass, hares, wolves and terrain](preview.png)
+![ASCII map with colored characters for grass, hares, wolves and terrain](previews/blood-ascii.png)
 
 ### Pixel art
 
-![The same map with pixel-art animals, grass, mushrooms, waves and mountains](preview-art.png)
+![The same map with pixel-art animals, grass, mushrooms, waves and mountains](previews/blood-art.png)
 
 ## Run on macOS
 
-Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) and Xcode Command Line Tools 16.3 or newer. Run these commands from the project folder so Bloodline can load [sprites.png](sprites.png).
+Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) and Xcode Command Line Tools 16.3 or newer. Run these commands from the project folder so Bloodline can load [sprites.png](assets/sprites.png).
 
 ```sh
+cd blood
 blood pkg fetch
 blood run
 ```
@@ -101,17 +102,19 @@ Events strike inside the current view, even when it wraps across an edge. Colore
 
 ## Development
 
+Run these commands from `blood/`.
+
 ```sh
 blood test
 blood check
 blood lint
 blood build
-./bloodline --headless-render preview.png --frames 3
-./bloodline --art --headless-render preview-art.png --frames 3
+./bloodline --headless-render ../previews/blood-ascii.png --frames 3
+./bloodline --art --headless-render ../previews/blood-art.png --frames 3
 ```
 
-[world.blood](world.blood) defines the rules and seeded generator. [main.blood](main.blood) handles input and timers. [view.blood](view.blood) draws the grid and controls with Blood’s native UI toolkit. [sprites.blood](sprites.blood) loads the sprite sheet and runs the window.
+[world.blood](blood/world.blood) defines the rules and seeded generator. [main.blood](blood/main.blood) handles input and timers. [view.blood](blood/view.blood) draws the grid and controls with Blood’s native UI toolkit. [sprites.blood](blood/sprites.blood) loads the sprite sheet and runs the window.
 
 ## License
 
-The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](banner.png), [sprite sheet](sprites.png) and both previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.
+The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](assets/banner.png), [sprite sheet](assets/sprites.png) and both previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.

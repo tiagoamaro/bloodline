@@ -6,4 +6,5 @@
 *.exp
 *.o
 *.obj
-/bloodline
+/blood/bloodline
+/rust/target/
