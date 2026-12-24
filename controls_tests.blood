@@ -96,3 +96,22 @@ test "drag zoom from the whole planet to 8x without losing the center" {
     press(mut app, mut scene, 'm')
     assert app.world.generation == 0
 }
+
+test "the art button and A key preserve the board and playback" {
+    let app = App { world: planet(START_WIDTH, START_WIDTH / ASPECT_RATIO, INITIAL_SEED, .Ecosystem) }
+    let count = population(app.world)
+    let scene = ui.Scene.open<Msg>(SCENE_CAPACITY, WINDOW_WIDTH, WINDOW_HEIGHT)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
+    let button = ui.Id.root().child("root").child("head").child("art")
+    let .Some(i) = scene.slab.shown.find(button) else { assert false; return }
+    let rect = scene.slab.shown.presented[i]
+    let x = rect.x + rect.w / 2.0
+    let y = rect.y + rect.h / 2.0
+    scene.input_with(mut app, .Down { x, y }, draw, on)
+    scene.input_with(mut app, .Up { x, y }, draw, on)
+    assert app.art
+    press(mut app, mut scene, 'a')
+    assert !app.art
+    assert population(app.world) == count && app.world.generation == 0
+}

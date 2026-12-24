@@ -1,0 +1,61 @@
+namespace bloodline
+
+const SHEET_SIDE: u64 = 3
+const RGBA_BYTES: u64 = 4
+const METEOR_TILE: u64 = 7
+const TORNADO_TILE: u64 = 8
+
+// Row-major positions in sprites.png.
+fn sprite_index(cell: Cell) -> u64 {
+    match cell {
+        .Life => 0, .Water => 1, .Rock => 2
+        .Grass => 3, .Hare => 4, .Wolf => 5
+        .Spore => 6, .Empty => SHEET_SIDE * SHEET_SIDE
+    }
+}
+
+fn load_tiles(mut window: ui.Window) -> Vec<ui.ImageId> needs { ui.WindowHost, std.sys.Fs } {
+    let bytes = std.sys.Fs.read("sprites.png") catch { std.sys.IoError { .. } => { return [] } }
+    let sheet = image.png_decode(bytes.view_of(), image.Caps.default(), .Libpng) catch {
+        image.Error.Malformed => { return [] }
+        image.Error.Unsupported => { return [] }
+        image.Error.PixelLimit { .. } => { return [] }
+    }
+    let width = sheet.w.to_u64()
+    if sheet.w != sheet.h || width % SHEET_SIDE != 0 { return [] }
+    let side = width / SHEET_SIDE
+    let tiles: Vec<ui.ImageId> = []
+    for tile in 0..(SHEET_SIDE * SHEET_SIDE) {
+        let pixels: Vec<u8> = []
+        let left = tile % SHEET_SIDE * side
+        let top = tile / SHEET_SIDE * side
+        for y in 0..side {
+            let start = ((top + y) * width + left) * RGBA_BYTES
+            for offset in 0..(side * RGBA_BYTES) {
+                pixels.push(sheet.pixels[start + offset])
+            }
+        }
+        let id = window.upload_image(pixels.view_of(), side, side)
+        if id.is_none() { return [] }
+        tiles.push(id)
+    }
+    move tiles
+}
+
+fn run_game(mut app: App) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let window = ui.Window.open(WINDOW_WIDTH, WINDOW_HEIGHT, "Bloodline", .Dark, .Standard {})
+    if !window.is_open() { return 2 }
+    defer window.close()
+    app.tiles = load_tiles(mut window)
+    if app.tiles.len() == 0 {
+        std.sys.Stdio.write_out("Cannot load sprites.png. Run Bloodline from the project folder.\n") ?? ()
+        return 3
+    }
+    let args = std.os.args()
+    for arg in args { if arg == "--art" { app.art = true } }
+    let scene = ui.Scene.new<Msg>(WINDOW_WIDTH, WINDOW_HEIGHT)
+    window.run_with(mut scene, mut app, FRAME_WAIT_MS, draw, on)
+    0
+}
+
+const FRAME_WAIT_MS: u64 = 16

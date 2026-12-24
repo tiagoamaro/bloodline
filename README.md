@@ -2,9 +2,19 @@
 
 # Bloodline
 
-A native ASCII sandbox built in [Blood](https://github.com/anomalyco/blood). Grow a forest, drop a meteor or watch a glider cross the edge of the world.
+A native cellular automaton sandbox built in [Blood](https://github.com/anomalyco/blood). Grow a forest, drop a meteor or watch a glider cross the edge of the world.
 
-![Bloodline in Ecosystem mode with seed 82741](preview.png)
+## Previews
+
+Both views show Ecosystem seed 82741 at generation zero. Press **A** to switch without restarting.
+
+### ASCII
+
+![ASCII map with colored characters for grass, hares, wolves and terrain](preview.png)
+
+### Pixel art
+
+![The same map with pixel-art animals, grass, mushrooms, waves and mountains](preview-art.png)
 
 ## Run on macOS
 
@@ -14,6 +24,8 @@ Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) 
 blood pkg fetch
 blood run
 ```
+
+Run from the project folder so Bloodline can load [sprites.png](sprites.png). Use `blood run -- --art` to start in pixel-art mode.
 
 Bloodline opens paused. Press **Space** to start. The sidebar counts the whole world, including cells outside the visible area. Each bar shows the fraction of the world covered by living cells for one generation.
 
@@ -58,9 +70,10 @@ Press **H** or click **Keys** for the shortcut guide. Use unmodified letter keys
 | I / J / K / L | Move the center cursor up, left, down or right by one cell |
 | Enter | Edit the center cell. Clicking any cell edits it directly. |
 | Esc | Hide the cursor or close the guide |
+| A | Switch between ASCII and pixel art |
 | H | Toggle the shortcut guide |
 
-Drag the zoom slider between **World** and **8×**. World fits the entire planet in the window. The center cell stays in place as you zoom.
+Drag the zoom slider between **World** and **8×**. World fits the entire planet in the window using colored squares in both modes. The center cell stays in place as you zoom.
 
 ## Events
 
@@ -81,6 +94,11 @@ blood check
 blood lint
 blood build
 ./bloodline --headless-render preview.png --frames 3
+./bloodline --art --headless-render preview-art.png --frames 3
 ```
 
 [world.blood](world.blood) defines the rules and seeded generator. [main.blood](main.blood) handles input and timers. [view.blood](view.blood) draws the grid and controls with Blood’s native UI toolkit.
+
+## License
+
+The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](banner.png), [sprite sheet](sprites.png) and both previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.

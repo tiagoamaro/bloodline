@@ -31,9 +31,10 @@ const COMPACT_SLIDER_WIDTH: f32 = 120.0
 const SINGLE_ROW_WIDTH: f32 = 810.0
 const HINT_MIN_WIDTH: f32 = 710.0
 const HINT_MIN_HEIGHT: f32 = 550.0
-const BRAND_MIN_WIDTH: f32 = 535.0
-const COUNTS_MIN_WIDTH: f32 = 785.0
+const BRAND_MIN_WIDTH: f32 = 640.0
+const COUNTS_MIN_WIDTH: f32 = 870.0
 
+const GUIDE_ICON_SIZE: f32 = 18.0
 const GRID_BACKGROUND: u32 = 0x070e16
 const CREAM: u32 = 0xffe5aa
 
@@ -125,7 +126,13 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
                     let mark = if hit { symbol } else { glyph(cell) }
                     let aimed = s.cursor && x == grid.cols / 2 && y == grid.rows / 2
                     let style = if aimed { cursor } else if hit { flash } else { styles[index] }
-                    if overview {
+                    let sprite = if hit && event == .Meteor { METEOR_TILE }
+                        else if hit && event == .Tornado { TORNADO_TILE }
+                        else { sprite_index(cell) }
+                    let has_image = if hit { event == .Meteor || event == .Tornado } else { index > 0 }
+                    if s.art && has_image && !aimed && !overview && sprite < s.tiles.len() {
+                        v.image("x${x}", ui.Size { w: dx, h: dy }, s.tiles[sprite])
+                    } else if overview {
                         v.rect("x${x}", ui.Box { w: .Fixed(dx), h: .Fill, style })
                     } else {
                         v.text_box("x${x}", mark, .Fixed(dx), .Fill, style)
@@ -170,8 +177,14 @@ fn stats(s: App, mut v: ui.View<Msg>, height: f32) {
                 let style = label(mut v, 14.0, ink(tile))
                 let mark = glyph(tile)
                 let name = names[j]
-                v.row_ix(j, ui.Box {}) { mut v =>
-                    v.text("name", "${mark}  ${name}", style)
+                v.row_ix(j, ui.Box { align: .Center, gap: CONTROL_GAP }) { mut v =>
+                    let sprite = sprite_index(tile)
+                    if s.art && sprite < s.tiles.len() {
+                        v.image("icon", ui.Size { w: GUIDE_ICON_SIZE, h: GUIDE_ICON_SIZE }, s.tiles[sprite])
+                        v.text("name", name, style)
+                    } else {
+                        v.text("name", "${mark}  ${name}", style)
+                    }
                     v.space()
                     v.text("count", "${n}", style)
                 }
@@ -225,6 +238,7 @@ fn draw(s: App, mut v: ui.View<Msg>) {
         v.key(.Up, ui.Mods {}, .Pan(0, h - PAN_ROWS))
         v.row("head", ui.Box { align: .Center, gap: CONTROL_GAP }) { mut v =>
             if width >= BRAND_MIN_WIDTH { v.text("brand", "BLOODLINE", title) }
+            button(mut v, "art", if s.art { "ASCII" } else { "Pixel art" }, s.art, .Art)
             button(mut v, "keys", "Keys H", s.keys, .Keys)
             if !sidebar && width >= COUNTS_MIN_WIDTH {
                 let gen = s.world.generation
@@ -262,13 +276,14 @@ fn draw(s: App, mut v: ui.View<Msg>) {
                 max: MAX_ZOOM.to_f32(), step: 1.0
                 width: if help { SLIDER_WIDTH } else { COMPACT_SLIDER_WIDTH }
             }
+            if help { v.text("label", "ZOOM", hint) }
+            let level = if zoom == WORLD_VIEW { "World" } else { "${zoom}x" }
+            v.text_box("level", level, .Fixed(48.0), .Fixed(20.0), title_small)
             v.text("world", "World", hint)
             ui.kit.slider(mut v, "zoom", "Zoom", zoom.to_f32(), spec, .Dark, |value: f32| -> Msg {
                 .Zoom(value.to_u64(), base_cols, base_rows)
             })
             v.text("max", "${MAX_ZOOM}x", hint)
-            let level = if zoom == WORLD_VIEW { "World" } else { "${zoom}x" }
-            v.text_box("level", level, .Fixed(52.0), .Fixed(20.0), title_small)
         }
     }
 }
@@ -296,6 +311,7 @@ fn shortcuts(s: App, mut v: ui.View<Msg>, grid: Grid) {
     v.key(.Char { ch: 's' }, ui.Mods {}, .Randomize)
     v.key(.Char { ch: 'd' }, ui.Mods {}, .Resize)
     v.key(.Char { ch: 'c' }, ui.Mods {}, .Clear)
+    v.key(.Char { ch: 'a' }, ui.Mods {}, .Art)
     v.key(.Char { ch: 'h' }, ui.Mods {}, .Keys)
     v.key(.Char { ch: 'i' }, ui.Mods {}, .Aim(0, h - 1))
     v.key(.Char { ch: 'j' }, ui.Mods {}, .Aim(w - 1, 0))
@@ -318,7 +334,7 @@ fn key_guide(mut v: ui.View<Msg>, grid: Grid) {
         "E Earthquake   W Tsunami",
         "I J K L Aim up / left / down / right",
         "Enter Edit center   Esc Hide cursor",
-        "H Show or hide shortcuts"
+        "A Art / ASCII    H Shortcuts"
     ]
     v.col("guide", ui.Box { w: .Fixed(grid.width), h: .Fixed(grid.height), gap: 2.0 }) { mut v =>
         for i in 0..lines.len() { v.text("line${i}", lines[i], style) }

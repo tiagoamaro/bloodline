@@ -4,7 +4,7 @@ namespace bloodline
 enum Msg {
     Play, Step, Pulse(u64), Speed, Reset, Randomize, Resize, Select(Mode)
     Paint(u64), Zoom(u64, u64, u64), Pan(u64, u64), Strike(Event, u64, u64), Clear, Fade(u64)
-    Keys, Aim(u64, u64), HideCursor
+    Art, Keys, Aim(u64, u64), HideCursor
 }
 
 const INITIAL_SEED: u64 = 82741
@@ -104,6 +104,8 @@ fn inside_crater(x: u64, y: u64) -> bool {
 const EMPTY_HISTORY: [u64; 32] = [0; 32]
 
 struct App {
+    art: bool = false
+    tiles: Vec<ui.ImageId> = []
     keys: bool = false
     cursor: bool = false
     impact: Option<Impact> = .None
@@ -153,6 +155,7 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     let schedule = false
     if !(msg is .Keys) && !(msg is .Pulse(_)) && !(msg is .Fade(_)) { s.keys = false }
     match msg {
+        .Art => s.art = !s.art
         .Keys => s.keys = !s.keys
         .HideCursor => { s.cursor = false; s.keys = false }
         .Aim(dx, dy) => {
@@ -221,8 +224,8 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 pub fn main() -> u8 {
     let app = App { world: planet(START_WIDTH, START_WIDTH / ASPECT_RATIO, INITIAL_SEED, .Ecosystem) }
     record_population(mut app)
-    provide { ui.WindowHost } {
-        ui.run("Bloodline", WINDOW_WIDTH, WINDOW_HEIGHT, move app, draw, on)
+    provide { ui.WindowHost, std.sys.Host } {
+        run_game(mut app)
     }
 }
 
