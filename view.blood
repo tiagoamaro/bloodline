@@ -400,3 +400,12 @@ fn key_guide(mut v: ui.View<Msg>, grid: Grid) {
         }
     }
 }
+
+fn pointer_cursor(mut v: ui.View<Msg>) -> ui.PointerCursor {
+    let root = ui.Id.root().child("root")
+    if v.hover_within(root.child("head")) || v.hover_within(root.child("controls"))
+        || v.hover_within(root.child("tools")) || v.hover_within(root.child("events")) {
+        return .Pointer
+    }
+    .Default
+}

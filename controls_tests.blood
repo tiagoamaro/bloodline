@@ -115,3 +115,26 @@ test "the art button and A key preserve the board and playback" {
     assert !app.art
     assert population(app.world) == count && app.world.generation == 0
 }
+
+fn draw_cursor(mut scene: ui.Scene<Msg>, app: App, mut shell: ui.FakeShell) -> ui.PointerCursor {
+    let cursor = ui.PointerCursor.Default
+    let _ = scene.step_with(app, mut shell, ui.OutlineText {}, |s, mut v| {
+        draw(s, mut v)
+        cursor = pointer_cursor(mut v)
+    })
+    cursor
+}
+
+test "hovering Play shows a pointing hand and returning to the map restores the arrow" {
+    let app = App { world: planet(START_WIDTH, START_WIDTH / ASPECT_RATIO, INITIAL_SEED, .Classic) }
+    let scene = ui.Scene.open<Msg>(SCENE_CAPACITY, WINDOW_WIDTH, WINDOW_HEIGHT)
+    let shell = ui.FakeShell {}
+    let _ = draw_cursor(mut scene, app, mut shell)
+    let play = ui.Id.root().child("root").child("controls").child("play")
+    let .Some(i) = scene.slab.shown.find(play) else { assert false; return }
+    let rect = scene.slab.shown.presented[i]
+    scene.input_with(mut app, .Move { x: rect.x + rect.w / 2.0, y: rect.y + rect.h / 2.0 }, draw, on)
+    assert draw_cursor(mut scene, app, mut shell) == .Pointer
+    scene.input_with(mut app, .Move { x: WINDOW_WIDTH / 2.0, y: WINDOW_HEIGHT / 2.0 }, draw, on)
+    assert draw_cursor(mut scene, app, mut shell) == .Default
+}

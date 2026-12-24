@@ -54,7 +54,12 @@ fn run_game(mut app: App) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, 
     let args = std.os.args()
     for arg in args { if arg == "--art" { app.art = true } }
     let scene = ui.Scene.new<Msg>(WINDOW_WIDTH, WINDOW_HEIGHT)
-    window.run_with(mut scene, mut app, FRAME_WAIT_MS, draw, on)
+    let handle = window.host_handle()
+    window.run_with(mut scene, mut app, FRAME_WAIT_MS, |s, mut v| {
+        draw(s, mut v)
+        let next = pointer_cursor(mut v)
+        let _ = ui.WindowHost.set_cursor(handle, next.raw())
+    }, on)
     0
 }
 

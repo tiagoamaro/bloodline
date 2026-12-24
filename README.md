@@ -53,7 +53,7 @@ All cells update together from the previous generation. Population counts includ
 
 ## Controls
 
-Press **H** or click **Keys** to open the shortcut table. It groups controls by simulation, mode, view and editing, and events. Use unmodified letter keys.
+Press **H** or click **Keys** to open the shortcut table. It groups controls by simulation, mode, view and editing, and events. Use unmodified letter keys. The pointer changes to a hand over buttons and the zoom slider.
 
 | Key | Action |
 | --- | --- |
