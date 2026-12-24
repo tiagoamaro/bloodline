@@ -2,23 +2,28 @@
 
 # Bloodline
 
-A native cellular automaton sandbox built in [Blood](https://github.com/anomalyco/blood). Grow a forest, drop a meteor or watch a glider cross the edge of the world.
+Bloodline is a native cellular automaton sandbox with two implementations, [Blood](blood/) and [Rust](rust/). Grow a forest, drop a meteor or watch a glider cross the edge of the world.
 
-## Previews
-
-Both views show Ecosystem seed 82741 at generation zero. Press **A** to switch without restarting.
-
-### ASCII
-
-![ASCII map with colored characters for grass, hares, wolves and terrain](previews/blood-ascii.png)
-
-### Pixel art
-
-![The same map with pixel-art animals, grass, mushrooms, waves and mountains](previews/blood-art.png)
+Both versions use the same simulation rules, seeded generator, controls and [sprite sheet](assets/sprites.png). The native toolkits render fonts and buttons slightly differently.
 
 ## Run on macOS
 
-Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) and Xcode Command Line Tools 16.3 or newer. Run these commands from the project folder so Bloodline can load [sprites.png](assets/sprites.png).
+Choose one version. Start in the repository root.
+
+### Rust
+
+Install [Rust](https://rustup.rs/) 1.95 or newer. Cargo builds the desktop app with eframe, egui and wgpu. The executable includes the sprites.
+
+```sh
+cd rust
+cargo run --locked
+```
+
+Use `cargo run --locked -- --art` to start in pixel-art mode.
+
+### Blood
+
+Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) and Xcode Command Line Tools 16.3 or newer. Run from `blood/` so the app can load `../assets/sprites.png`.
 
 ```sh
 cd blood
@@ -26,7 +31,16 @@ blood pkg fetch
 blood run
 ```
 
-Bloodline opens paused in ASCII. Use `blood run -- --art` to start in pixel-art mode. Press **Space** to start or pause.
+Use `blood run -- --art` to start in pixel-art mode.
+
+## Previews
+
+Both apps open paused on Ecosystem seed 82741. Press **Space** to start or pause. Press **A** to switch artwork without restarting.
+
+| Blood | Rust |
+| --- | --- |
+| ![Blood ASCII](previews/blood-ascii.png) | ![Rust ASCII](previews/rust-ascii.png) |
+| ![Blood pixel art](previews/blood-art.png) | ![Rust pixel art](previews/rust-art.png) |
 
 ## Try a glider
 
@@ -102,7 +116,24 @@ Events strike inside the current view, even when it wraps across an edge. Colore
 
 ## Development
 
-Run these commands from `blood/`.
+The [Rust simulation tests](rust/src/world.rs) compare 36 board checksums against Blood. They cover every mode and size at generation zero, after ten steps, after four disasters and one step later.
+
+### Rust
+
+Run from `rust/`. The [renderer](rust/src/capture.rs) uses the same wgpu drawing code for screenshots without opening a window. Headless rendering requires a compatible graphics adapter.
+
+```sh
+cargo fmt --check
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo build --locked
+./target/debug/bloodline --headless-render ../previews/rust-ascii.png --frames 3
+./target/debug/bloodline --art --headless-render ../previews/rust-art.png --frames 3
+```
+
+### Blood
+
+Run from `blood/`.
 
 ```sh
 blood test
@@ -113,8 +144,6 @@ blood build
 ./bloodline --art --headless-render ../previews/blood-art.png --frames 3
 ```
 
-[world.blood](blood/world.blood) defines the rules and seeded generator. [main.blood](blood/main.blood) handles input and timers. [view.blood](blood/view.blood) draws the grid and controls with Blood’s native UI toolkit. [sprites.blood](blood/sprites.blood) loads the sprite sheet and runs the window.
-
 ## License
 
-The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](assets/banner.png), [sprite sheet](assets/sprites.png) and both previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.
+The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](assets/banner.png), [sprite sheet](assets/sprites.png) and all four previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.
