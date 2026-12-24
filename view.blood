@@ -1,9 +1,44 @@
 namespace bloodline
 
+const WINDOW_WIDTH: f32 = 1050.0
+const WINDOW_HEIGHT: f32 = 724.0
+const OUTER_PAD: f32 = 22.0
+const GRID_PAD: f32 = 14.0
+const CELL_WIDTH: f32 = 13.0
+const CELL_HEIGHT: f32 = 18.0
+const MIN_GRID_WIDTH: f32 = 126.0
+const MIN_GRID_HEIGHT: f32 = 154.0
+const GLYPH_WIDTH_SCALE: f32 = 1.15
+const GLYPH_HEIGHT_SCALE: f32 = 0.83
+const PAN_COLS: u64 = 4
+const PAN_ROWS: u64 = 2
+
+const BOTTOM_PAD: f32 = 10.0
+const PANEL_WIDTH: f32 = 230.0
+const PANEL_GAP: f32 = 18.0
+const PANEL_RADIUS: f32 = 12.0
+const PLOT_HEIGHT: f32 = 62.0
+const BAR_GAP: f32 = 2.0
+const BAR_WIDTH: f32 = 4.0
+const CONTROL_GAP: f32 = 8.0
+const CONTROL_HEIGHT: f32 = 32.0
+const REGULAR_GAP: f32 = 16.0
+const COMPACT_GAP: f32 = 5.0
+const PANEL_MIN_WIDTH: f32 = 940.0
+const PANEL_MIN_HEIGHT: f32 = 700.0
+const SINGLE_ROW_WIDTH: f32 = 810.0
+const HINT_MIN_WIDTH: f32 = 710.0
+const HINT_MIN_HEIGHT: f32 = 550.0
+const BRAND_MIN_WIDTH: f32 = 535.0
+const COUNTS_MIN_WIDTH: f32 = 785.0
+
+const GRID_BACKGROUND: u32 = 0x070e16
+const CREAM: u32 = 0xffe5aa
+
 fn ink(c: Cell) -> u32 {
     match c {
         .Empty => 0x394754, .Life => 0xff6958, .Water => 0x3898c3
-        .Rock => 0x88849b, .Grass => 0x62d5a2, .Hare => 0xffe5aa
+        .Rock => 0x88849b, .Grass => 0x62d5a2, .Hare => CREAM
         .Wolf => 0xff5849, .Spore => 0xc896ff
     }
 }
@@ -38,9 +73,11 @@ fn visible(length: f32, pitch: f32, limit: u64, zoom: u64) -> u64 {
 }
 
 fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
-    let dx = (grid.width - 28.0) / grid.cols.to_f32()
-    let dy = (grid.height - 28.0) / grid.rows.to_f32()
-    let size = if dx * 1.15 < dy * 0.83 { dx * 1.15 } else { dy * 0.83 }
+    let dx = (grid.width - 2.0 * GRID_PAD) / grid.cols.to_f32()
+    let dy = (grid.height - 2.0 * GRID_PAD) / grid.rows.to_f32()
+    let by_width = dx * GLYPH_WIDTH_SCALE
+    let by_height = dy * GLYPH_HEIGHT_SCALE
+    let size = if by_width < by_height { by_width } else { by_height }
     let event = if s.impact is .Some(p) { p.event } else { Event.Meteor }
     let color: u32 = match event {
         .Meteor => 0xffa34d, .Tornado => 0xd7b0ff, .Earthquake => 0xff7959, .Tsunami => 0x5edfff
@@ -50,16 +87,16 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
     }
     let flash = label(mut v, size, color)
     let cursor = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0xffe5aa, 1.0))
-        color: .Some(ui.Color.from_rgb(0x070e16, 1.0))
+        bg: .Some(ui.Color.from_rgb(CREAM, 1.0))
+        color: .Some(ui.Color.from_rgb(GRID_BACKGROUND, 1.0))
         font: ui.Font.sized(size, ui.FACE_MONO)
     })
     let tiles = [Cell.Empty, Cell.Life, Cell.Water, Cell.Rock, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore]
     let styles: Vec<ui.StyleId> = []
     for tile in tiles { styles.push(label(mut v, size, ink(tile))) }
     let field = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0x070e16, 1.0))
-        radius: 12.0, pad: ui.Insets.all(14.0)
+        bg: .Some(ui.Color.from_rgb(GRID_BACKGROUND, 1.0))
+        radius: PANEL_RADIUS, pad: ui.Insets.all(GRID_PAD)
     })
     v.col("map", ui.Box { w: .Fixed(grid.width), h: .Fixed(grid.height), style: field }) { mut v =>
         for y in 0..grid.rows {
@@ -70,7 +107,7 @@ fn board(s: App, mut v: ui.View<Msg>, grid: Grid) {
                     let i = row * s.world.width + col
                     let cell = s.world.cells[i]
                     let index: u64 = 0
-                    for j in 0..8u64 { if cell == tiles[j] { index = j } }
+                    for j in 0..tiles.len() { if cell == tiles[j] { index = j } }
                     let hit = false
                     if s.impact is .Some(p) {
                         let dx = (col + s.world.width - p.left) % s.world.width
@@ -94,26 +131,26 @@ fn stats(s: App, mut v: ui.View<Msg>, height: f32) {
     let accent = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x51cfac, 1.0)) })
     let panel = v.style(ui.Style {
         bg: .Some(ui.Color.from_rgb(0x15232e, 1.0))
-        pad: ui.Insets.all(18.0), radius: 12.0
+        pad: ui.Insets.all(18.0), radius: PANEL_RADIUS
     })
     let total = population(s.world)
     let gen = s.world.generation
     let seed = s.world.seed
-    v.col("stats", ui.Box { w: .Fixed(230.0), h: .Fixed(height), gap: 12.0, style: panel }) { mut v =>
+    v.col("stats", ui.Box { w: .Fixed(PANEL_WIDTH), h: .Fixed(height), gap: 12.0, style: panel }) { mut v =>
         v.text("gt", "GENERATION", muted)
         v.text("gen", "${gen}", large)
         v.text("pt", "POPULATION", muted)
         v.text("pop", "${total}", large)
-        v.row("plot", ui.Box { h: .Fixed(62.0), align: .End, gap: 2.0 }) { mut v =>
-            for i in 0..32u64 {
+        v.row("plot", ui.Box { h: .Fixed(PLOT_HEIGHT), align: .End, gap: BAR_GAP }) { mut v =>
+            for i in 0..s.history.len() {
                 let ratio = s.history[i].to_f32() / s.world.cells.len().to_f32()
-                v.rect("p${i}", ui.Box { w: .Fixed(4.0), h: .Fixed(1.0 + ratio * 61.0), style: accent })
+                v.rect("p${i}", ui.Box { w: .Fixed(BAR_WIDTH), h: .Fixed(1.0 + ratio * (PLOT_HEIGHT - 1.0)), style: accent })
             }
         }
         v.text("key", "FIELD GUIDE", muted)
         let tiles = [Cell.Life, Cell.Grass, Cell.Hare, Cell.Wolf, Cell.Spore, Cell.Water, Cell.Rock]
         let names = ["Life", "Grass", "Hares", "Wolves", "Spores", "Water", "Rock"]
-        for j in 0..7u64 {
+        for j in 0..tiles.len() {
             let tile = tiles[j]
             if (tile == .Life) == (s.world.mode == .Classic) {
                 let n: u64 = 0
@@ -136,22 +173,22 @@ fn stats(s: App, mut v: ui.View<Msg>, height: f32) {
 fn draw(s: App, mut v: ui.View<Msg>) {
     let width = v.width()
     let height = v.height()
-    let sidebar = width >= 940.0 && height >= 700.0
-    let split = width < 810.0
-    let help = width >= 710.0 && height >= 550.0
-    let available_w = width - 44.0 - (if sidebar { 248.0 } else { 0.0 })
-    let gap: f32 = if help { 16.0 } else { 5.0 }
-    let available_h = height - 192.0 - (if split { 32.0 + gap } else { 0.0 })
-        + (16.0 - gap) * 4.0
-    let gw = if available_w < 126.0 { 126.0 } else { available_w }
-    let gh = if available_h < 154.0 { 154.0 } else { available_h }
+    let sidebar = width >= PANEL_MIN_WIDTH && height >= PANEL_MIN_HEIGHT
+    let split = width < SINGLE_ROW_WIDTH
+    let help = width >= HINT_MIN_WIDTH && height >= HINT_MIN_HEIGHT
+    let available_w = width - 2.0 * OUTER_PAD - (if sidebar { PANEL_WIDTH + PANEL_GAP } else { 0.0 })
+    let gap = if help { REGULAR_GAP } else { COMPACT_GAP }
+    let control_rows: f32 = if split { 4.0 } else { 3.0 }
+    let available_h = height - OUTER_PAD - BOTTOM_PAD - control_rows * (CONTROL_HEIGHT + gap) - gap
+    let gw = if available_w < MIN_GRID_WIDTH { MIN_GRID_WIDTH } else { available_w }
+    let gh = if available_h < MIN_GRID_HEIGHT { MIN_GRID_HEIGHT } else { available_h }
     let grid = Grid {
         width: gw, height: gh
-        cols: visible(gw - 28.0, 13.0, s.world.width, s.zoom)
-        rows: visible(gh - 28.0, 18.0, s.world.height, s.zoom)
+        cols: visible(gw - 2.0 * GRID_PAD, CELL_WIDTH, s.world.width, s.zoom)
+        rows: visible(gh - 2.0 * GRID_PAD, CELL_HEIGHT, s.world.height, s.zoom)
     }
     let bg = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0x0d1720, 1.0)), pad: ui.Insets.all(22.0)
+        bg: .Some(ui.Color.from_rgb(0x0d1720, 1.0)), pad: ui.Insets.all(OUTER_PAD)
     })
     let title = label(mut v, 24.0, 0xff6658)
     let hint = label(mut v, 12.0, 0x9bb3bf)
@@ -163,14 +200,14 @@ fn draw(s: App, mut v: ui.View<Msg>) {
     v.col("root", ui.Box { style: bg, h: .Fill, gap }) { mut v =>
         shortcuts(s, mut v, grid)
         v.key(.Space, ui.Mods {}, .Play)
-        v.key(.Right, ui.Mods {}, .Pan(4, 0))
-        v.key(.Left, ui.Mods {}, .Pan(w - 4, 0))
-        v.key(.Down, ui.Mods {}, .Pan(0, 2))
-        v.key(.Up, ui.Mods {}, .Pan(0, h - 2))
-        v.row("head", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-            if width >= 535.0 { v.text("brand", "BLOODLINE", title) }
+        v.key(.Right, ui.Mods {}, .Pan(PAN_COLS, 0))
+        v.key(.Left, ui.Mods {}, .Pan(w - PAN_COLS, 0))
+        v.key(.Down, ui.Mods {}, .Pan(0, PAN_ROWS))
+        v.key(.Up, ui.Mods {}, .Pan(0, h - PAN_ROWS))
+        v.row("head", ui.Box { align: .Center, gap: CONTROL_GAP }) { mut v =>
+            if width >= BRAND_MIN_WIDTH { v.text("brand", "BLOODLINE", title) }
             button(mut v, "keys", "Keys H", s.keys, .Keys)
-            if !sidebar && width >= 785.0 {
+            if !sidebar && width >= COUNTS_MIN_WIDTH {
                 let gen = s.world.generation
                 let pop = population(s.world)
                 v.text("counts", "GEN ${gen}   POP ${pop}", hint)
@@ -180,11 +217,11 @@ fn draw(s: App, mut v: ui.View<Msg>) {
             button(mut v, "eco", "Ecosystem", mode == .Ecosystem, .Select(.Ecosystem))
             button(mut v, "chaos", "Chaos", mode == .Chaos, .Select(.Chaos))
         }
-        v.row("content", ui.Box { gap: 18.0 }) { mut v =>
+        v.row("content", ui.Box { gap: PANEL_GAP }) { mut v =>
             if s.keys { key_guide(mut v, grid) } else { board(s, mut v, grid) }
             if sidebar { stats(s, mut v, grid.height) }
         }
-        v.row("controls", ui.Box { gap: 8.0 }) { mut v =>
+        v.row("controls", ui.Box { gap: CONTROL_GAP }) { mut v =>
             button(mut v, "play", if s.playing { "Pause" } else { "Play" }, true, .Play)
             button(mut v, "step", "Step", false, .Step)
             button(mut v, "speed", "${speed}x", false, .Speed)
@@ -193,11 +230,11 @@ fn draw(s: App, mut v: ui.View<Msg>) {
             if !split { tools(mut v, grid, w, h, zoom) }
         }
         if split {
-            v.row("tools", ui.Box { gap: 8.0 }) { mut v =>
+            v.row("tools", ui.Box { gap: CONTROL_GAP }) { mut v =>
                 tools(mut v, grid, w, h, zoom)
             }
         }
-        v.row("events", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.row("events", ui.Box { gap: CONTROL_GAP, align: .Center }) { mut v =>
             button(mut v, "tornado", "Tornado", false, .Strike(.Tornado, grid.cols, grid.rows))
             button(mut v, "earthquake", "Earthquake", false, .Strike(.Earthquake, grid.cols, grid.rows))
             button(mut v, "tsunami", "Tsunami", false, .Strike(.Tsunami, grid.cols, grid.rows))
@@ -246,7 +283,7 @@ fn shortcuts(s: App, mut v: ui.View<Msg>, grid: Grid) {
 }
 
 fn key_guide(mut v: ui.View<Msg>, grid: Grid) {
-    let style = label(mut v, 13.0, 0xffe5aa)
+    let style = label(mut v, 13.0, CREAM)
     let lines = [
         "1 Classic   2 Ecosystem   3 Chaos",
         "Space Play/pause   N Step   F Speed",
@@ -259,6 +296,6 @@ fn key_guide(mut v: ui.View<Msg>, grid: Grid) {
         "H Show or hide shortcuts"
     ]
     v.col("guide", ui.Box { w: .Fixed(grid.width), h: .Fixed(grid.height), gap: 2.0 }) { mut v =>
-        for i in 0..9u64 { v.text("line${i}", lines[i], style) }
+        for i in 0..lines.len() { v.text("line${i}", lines[i], style) }
     }
 }

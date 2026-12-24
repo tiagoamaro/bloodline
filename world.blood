@@ -23,31 +23,48 @@ struct World {
     rng: u64
 }
 
+const RNG_MULTIPLIER: u64 = 48271
+const RNG_MODULUS: u64 = 2147483647
+const PERCENT: u64 = 100
+
+const LIFE_PERCENT: u64 = 31
+const GRASS_PERCENT: u64 = 35
+const HARE_PERCENT: u64 = 11
+const WOLF_PERCENT: u64 = 3
+const SPORE_PERCENT: u64 = 3
+
+const CELLS_PER_PATCH: u64 = 75
+const MAX_PATCH_RADIUS: u64 = 4
+const ROCK_INTERVAL: u64 = 3
+const CHAOS_PERCENT: u64 = 7
+
 fn roll(mut rng: u64) -> u64 {
-    rng = (rng * 48271) % 2147483647
-    rng % 100
+    rng = (rng * RNG_MULTIPLIER) % RNG_MODULUS
+    rng % PERCENT
 }
 
 fn spawn(mode: Mode, n: u64) -> Cell {
-    if mode == .Classic { return if n < 31 { .Life } else { .Empty } }
-    if n < 35 { return .Grass }
-    if n < 46 { return .Hare }
-    if n < 49 { return .Wolf }
-    if n < 52 { return .Spore }
+    if mode == .Classic { return if n < LIFE_PERCENT { .Life } else { .Empty } }
+    if n < GRASS_PERCENT { return .Grass }
+    let hare_limit = GRASS_PERCENT + HARE_PERCENT
+    let wolf_limit = hare_limit + WOLF_PERCENT
+    if n < hare_limit { return .Hare }
+    if n < wolf_limit { return .Wolf }
+    if n < wolf_limit + SPORE_PERCENT { return .Spore }
     .Empty
 }
 
 fn planet(width: u64, height: u64, seed: u64, mode: Mode) -> World {
-    let rng = seed % 2147483646 + 1
+    let rng = seed % (RNG_MODULUS - 1) + 1
     let cells: Vec<Cell> = []
     for i in 0..(width * height) {
         cells.push(spawn(mode, roll(mut rng)))
     }
     if mode != .Classic {
-        for patch in 0..(width * height / 75) {
-            let cx = roll(mut rng) * width / 100
-            let cy = roll(mut rng) * height / 100
-            let radius = 1 + roll(mut rng) % 4
+        for patch in 0..(width * height / CELLS_PER_PATCH) {
+            let cx = roll(mut rng) * width / PERCENT
+            let cy = roll(mut rng) * height / PERCENT
+            let radius = 1 + roll(mut rng) % MAX_PATCH_RADIUS
             for y in 0..(2 * radius + 1) {
                 for x in 0..(2 * radius + 1) {
                     let dx = if x > radius { x - radius } else { radius - x }
@@ -55,7 +72,7 @@ fn planet(width: u64, height: u64, seed: u64, mode: Mode) -> World {
                     if dx * dx + dy * dy <= radius * radius {
                         let row = (cy + height + y - radius) % height
                         let col = (cx + width + x - radius) % width
-                        cells[row * width + col] = if patch % 3 == 0 { .Rock } else { .Water }
+                        cells[row * width + col] = if patch % ROCK_INTERVAL == 0 { .Rock } else { .Water }
                     }
                 }
             }
@@ -68,17 +85,26 @@ fn living(alive: bool, neighbors: u64) -> bool {
     neighbors == 3 || (alive && neighbors == 2)
 }
 
+const GRAZING_PERCENT: u64 = 27
+const HUNT_PERCENT: u64 = 32
+const HARE_DEATH_PERCENT: u64 = 9
+const WOLF_DEATH_PERCENT: u64 = 12
+const GERMINATION_PERCENT: u64 = 45
+const SPORE_SPREAD_PERCENT: u64 = 18
+const BASE_GROWTH_PERCENT: u64 = 4
+const GROWTH_PER_NEIGHBOR: u64 = 6
+
 fn evolve(cell: Cell, grass: u64, hares: u64, wolves: u64, spores: u64, n: u64) -> Cell {
     match cell {
         .Rock => cell
         .Water => cell
-        .Grass => if hares > 0 && n < 27 { .Hare } else { .Grass }
-        .Hare => if wolves > 0 && n < 32 { .Wolf }
-            else if grass == 0 || n < 9 { .Empty } else { .Hare }
-        .Wolf => if hares == 0 || n < 12 { .Empty } else { .Wolf }
-        .Spore => if n < 45 { .Grass } else { .Empty }
-        _ => if spores > 0 && n < 18 { .Spore }
-            else if n < 4 + grass * 6 { .Grass } else { .Empty }
+        .Grass => if hares > 0 && n < GRAZING_PERCENT { .Hare } else { .Grass }
+        .Hare => if wolves > 0 && n < HUNT_PERCENT { .Wolf }
+            else if grass == 0 || n < HARE_DEATH_PERCENT { .Empty } else { .Hare }
+        .Wolf => if hares == 0 || n < WOLF_DEATH_PERCENT { .Empty } else { .Wolf }
+        .Spore => if n < GERMINATION_PERCENT { .Grass } else { .Empty }
+        _ => if spores > 0 && n < SPORE_SPREAD_PERCENT { .Spore }
+            else if n < BASE_GROWTH_PERCENT + grass * GROWTH_PER_NEIGHBOR { .Grass } else { .Empty }
     }
 }
 
@@ -111,7 +137,7 @@ fn advance(mut w: World) {
                 next.push(if living(cell == .Life, life) { .Life } else { .Empty })
             } else {
                 let n = roll(mut w.rng)
-                if w.mode == .Chaos && n < 7 {
+                if w.mode == .Chaos && n < CHAOS_PERCENT {
                     next.push(spawn(.Chaos, roll(mut w.rng)))
                 } else {
                     next.push(evolve(cell, grass, hares, wolves, spores, n))
@@ -132,7 +158,7 @@ test "Conway births and survival" {
 
 test "blinker crosses the seam and returns" {
     let w = planet(5, 5, 1, .Classic)
-    w.cells = Vec.filled(25, Cell.Empty)
+    w.cells = Vec.filled(w.cells.len(), Cell.Empty)
     w.cells[4] = .Life
     w.cells[0] = .Life
     w.cells[1] = .Life
@@ -149,5 +175,5 @@ test "seed replays chaos" {
         advance(mut a)
         advance(mut b)
     }
-    for i in 0..288u64 { assert a.cells[i] == b.cells[i] }
+    for i in 0..a.cells.len() { assert a.cells[i] == b.cells[i] }
 }

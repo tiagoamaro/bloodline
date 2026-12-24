@@ -7,7 +7,21 @@ enum Msg {
     Keys, Aim(u64, u64), HideCursor
 }
 
+const INITIAL_SEED: u64 = 82741
+const SEED_LIMIT: u64 = 99991
+const START_WIDTH: u64 = 56
+const MAX_WIDTH: u64 = 224
+const ASPECT_RATIO: u64 = 2
+const MAX_SPEED: u64 = 8
+const ZOOM_FACTOR: u64 = 2
+const STEP_MS: i64 = 400
+const IMPACT_MS: i64 = 850
+
 const CRATER: u64 = 7
+const CORNER_CUT: u64 = 2
+const FUNNEL_RADIUS: u64 = 2
+const SWAY: [u64; 6] = [0, 1, 2, 2, 1, 0]
+const FAULT: [u64; 8] = [0, 1, 2, 1, 2, 3, 2, 1]
 
 @derive(Copy, Eq)
 enum Event { Meteor, Tornado, Earthquake, Tsunami }
@@ -27,19 +41,16 @@ fn affected(p: Impact, x: u64, y: u64) -> bool {
     match p.event {
         .Meteor => inside_crater(x, y)
         .Tornado => {
-            let sway = [0u64, 1, 2, 2, 1, 0]
-            let center = 2 + sway[(y + p.phase) % 6]
-            let radius = 2 - y * 3 / p.height
+            let center = FUNNEL_RADIUS + SWAY[(y + p.phase) % SWAY.len()]
+            let radius = FUNNEL_RADIUS - y * (FUNNEL_RADIUS + 1) / p.height
             x + radius >= center && x <= center + radius
         }
         .Earthquake => {
-            let fault = [0u64, 1, 2, 1, 2, 3, 2, 1]
-            let edge = 1 + fault[(x + p.phase) % 8]
+            let edge = 1 + FAULT[(x + p.phase) % FAULT.len()]
             y == edge || y == edge + 1
         }
         .Tsunami => {
-            let wave = [0u64, 1, 2, 2, 1, 0]
-            y >= wave[(x + p.phase) % 6]
+            y >= SWAY[(x + p.phase) % SWAY.len()]
         }
     }
 }
@@ -47,8 +58,8 @@ fn affected(p: Impact, x: u64, y: u64) -> bool {
 fn strike(mut s: App, event: Event, cols: u64, rows: u64) {
     let width = if event == .Meteor || event == .Tornado { CRATER } else { cols }
     let height = if event == .Tornado { rows } else { CRATER }
-    let dx = roll(mut s.world.rng) * (cols - width + 1) / 100
-    let dy = roll(mut s.world.rng) * (rows - height + 1) / 100
+    let dx = roll(mut s.world.rng) * (cols - width + 1) / PERCENT
+    let dy = roll(mut s.world.rng) * (rows - height + 1) / PERCENT
     let w = s.world.width
     let h = s.world.height
     let p = Impact {
@@ -75,8 +86,15 @@ fn strike(mut s: App, event: Event, cols: u64, rows: u64) {
 }
 
 fn inside_crater(x: u64, y: u64) -> bool {
-    x < CRATER && y < CRATER && x + y >= 2 && x + y <= 10 && x + 4 >= y && y + 4 >= x
+    if x >= CRATER || y >= CRATER { return false }
+    let right = CRATER - 1 - x
+    let bottom = CRATER - 1 - y
+    let horizontal = if x < right { x } else { right }
+    let vertical = if y < bottom { y } else { bottom }
+    horizontal + vertical >= CORNER_CUT
 }
+
+const EMPTY_HISTORY: [u64; 32] = [0; 32]
 
 struct App {
     keys: bool = false
@@ -90,7 +108,7 @@ struct App {
     zoom: u64 = 1
     left: u64 = 0
     top: u64 = 0
-    history: [u64; 32] = [0; 32]
+    history: [u64; 32] = EMPTY_HISTORY
 }
 
 fn population(w: World) -> u64 {
@@ -101,19 +119,23 @@ fn population(w: World) -> u64 {
     count
 }
 
+fn record_population(mut s: App) {
+    s.history[s.history.len() - 1] = population(s.world)
+}
+
 fn step(mut s: App) {
     advance(mut s.world)
-    for i in 0..31u64 { s.history[i] = s.history[i + 1] }
-    s.history[31] = population(s.world)
+    for i in 0..(s.history.len() - 1) { s.history[i] = s.history[i + 1] }
+    record_population(mut s)
 }
 
 fn restart(mut s: App, width: u64, seed: u64, mode: Mode) {
     s.impact = .None
-    s.world = planet(width, width / 2, seed, mode)
+    s.world = planet(width, width / ASPECT_RATIO, seed, mode)
     s.top = 0
     s.left = 0
-    s.history = [0; 32]
-    s.history[31] = population(s.world)
+    s.history = EMPTY_HISTORY
+    record_population(mut s)
 }
 
 fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
@@ -143,12 +165,12 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
             }
         }
         .Step => { s.playing = false; step(mut s) }
-        .Speed => s.speed = if s.speed == 8 { 1 } else { s.speed * 2 }
+        .Speed => s.speed = if s.speed == MAX_SPEED { 1 } else { s.speed * 2 }
         .Reset => restart(mut s, w, seed, mode)
-        .Randomize => restart(mut s, w, (seed * 48271) % 99991 + 1, mode)
-        .Resize => restart(mut s, if w == 224 { 56 } else { w * 2 }, seed, mode)
+        .Randomize => restart(mut s, w, (seed * RNG_MULTIPLIER) % SEED_LIMIT + 1, mode)
+        .Resize => restart(mut s, if w == MAX_WIDTH { START_WIDTH } else { w * 2 }, seed, mode)
         .Select(m) => restart(mut s, w, seed, m)
-        .Zoom => s.zoom = if s.zoom == 1 { 2 } else { 1 }
+        .Zoom => s.zoom = if s.zoom == 1 { ZOOM_FACTOR } else { 1 }
         .Pan(dx, dy) => {
             s.left = (s.left + dx) % w
             s.top = (s.top + dy) % h
@@ -170,26 +192,37 @@ fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
             s.playing = false
             s.world.cells = Vec.filled(w * h, Cell.Empty)
             s.world.generation = 0
-            s.history = [0; 32]
+            s.history = EMPTY_HISTORY
         }
         .Strike(event, cols, rows) => {
             strike(mut s, event, cols, rows)
-            cmds.after(std.time.millis(850), .Fade(s.strike))
+            cmds.after(std.time.millis(IMPACT_MS), .Fade(s.strike))
         }
         .Fade(id) => { if id == s.strike { s.impact = .None } }
     }
-    if msg is .Paint(_) || msg is .Strike(_, _, _) { s.history[31] = population(s.world) }
-    if schedule { cmds.after(std.time.millis(400 / s.speed.to_i64()), .Pulse(s.timer)) }
+    if msg is .Paint(_) || msg is .Strike(_, _, _) { record_population(mut s) }
+    if schedule { cmds.after(std.time.millis(STEP_MS / s.speed.to_i64()), .Pulse(s.timer)) }
     move cmds
 }
 
 pub fn main() -> u8 {
-    let app = App { world: planet(56, 28, 82741, .Ecosystem) }
-    app.history[31] = population(app.world)
+    let app = App { world: planet(START_WIDTH, START_WIDTH / ASPECT_RATIO, INITIAL_SEED, .Ecosystem) }
+    record_population(mut app)
     provide { ui.WindowHost } {
-        ui.run("Bloodline", 1050.0, 724.0, move app, draw, on)
+        ui.run("Bloodline", WINDOW_WIDTH, WINDOW_HEIGHT, move app, draw, on)
     }
 }
+
+const SCENE_CAPACITY: u64 = 2048
+const COMPACT_WIDTH: f32 = 600.0
+const COMPACT_HEIGHT: f32 = 500.0
+const SEAM_WIDTH: u64 = 224
+const SEAM_HEIGHT: u64 = 112
+const SEAM_LEFT: u64 = 212
+const SEAM_TOP: u64 = 106
+const VISIBLE_COLS: u64 = 28
+const VISIBLE_ROWS: u64 = 14
+const CRATER_CELLS: u64 = 37
 
 test "a paused timer cannot advance the next run" {
     let app = App { world: planet(56, 28, 1, .Classic) }
@@ -205,7 +238,7 @@ test "a paused timer cannot advance the next run" {
 test "click a cell and start playback with Space" {
     let app = App { world: planet(56, 28, 1, .Classic) }
     let initial = app.world.cells[0]
-    let scene = ui.Scene.open<Msg>(2048, 1050.0, 724.0)
+    let scene = ui.Scene.open<Msg>(SCENE_CAPACITY, WINDOW_WIDTH, WINDOW_HEIGHT)
     let shell = ui.FakeShell {}
     let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
     scene.input_with(mut app, .Down { x: 41.0, y: 92.0 }, draw, on)
@@ -217,9 +250,9 @@ test "click a cell and start playback with Space" {
 }
 
 test "Meteor button clears a full crater in the zoomed view across a seam" {
-    let app = App { world: planet(224, 112, 82741, .Classic), zoom: 2, left: 212, top: 106 }
-    app.world.cells = Vec.filled(224 * 112, Cell.Life)
-    let scene = ui.Scene.open<Msg>(2048, 1050.0, 724.0)
+    let app = App { world: planet(SEAM_WIDTH, SEAM_HEIGHT, 82741, .Classic), zoom: 2, left: SEAM_LEFT, top: SEAM_TOP }
+    app.world.cells = Vec.filled(SEAM_WIDTH * SEAM_HEIGHT, Cell.Life)
+    let scene = ui.Scene.open<Msg>(SCENE_CAPACITY, WINDOW_WIDTH, WINDOW_HEIGHT)
     let shell = ui.FakeShell {}
     let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
     let button = ui.Id.root().child("root").child("controls").child("meteor")
@@ -229,21 +262,21 @@ test "Meteor button clears a full crater in the zoomed view across a seam" {
     let y = rect.y + rect.h / 2.0
     scene.input_with(mut app, .Down { x, y }, draw, on)
     scene.input_with(mut app, .Up { x, y }, draw, on)
-    assert population(app.world) == 224 * 112 - 37
+    assert population(app.world) == SEAM_WIDTH * SEAM_HEIGHT - CRATER_CELLS
     let cleared: u64 = 0
-    for dy in 0..14u64 {
-        for dx in 0..28u64 {
-            let row = (106 + dy) % 112
-            let col = (212 + dx) % 224
-            if app.world.cells[row * 224 + col] == .Empty { cleared += 1 }
+    for dy in 0..VISIBLE_ROWS {
+        for dx in 0..VISIBLE_COLS {
+            let row = (SEAM_TOP + dy) % SEAM_HEIGHT
+            let col = (SEAM_LEFT + dx) % SEAM_WIDTH
+            if app.world.cells[row * SEAM_WIDTH + col] == .Empty { cleared += 1 }
         }
     }
-    assert cleared == 37
+    assert cleared == CRATER_CELLS
 }
 
 test "resizing keeps the far corner of the board clickable" {
     let app = App { world: planet(56, 28, 1, .Classic) }
-    let scene = ui.Scene.open<Msg>(2048, 1050.0, 724.0)
+    let scene = ui.Scene.open<Msg>(SCENE_CAPACITY, WINDOW_WIDTH, WINDOW_HEIGHT)
     let shell = ui.FakeShell {}
     let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
     scene.input_with(mut app, .Resize { width: 1350.0, height: 900.0 }, draw, on)
@@ -254,7 +287,7 @@ test "resizing keeps the far corner of the board clickable" {
     scene.input_with(mut app, .Up { x: 1055.0, y: 752.0 }, draw, on)
     assert app.world.cells[last] != initial
 
-    scene.input_with(mut app, .Resize { width: 600.0, height: 500.0 }, draw, on)
+    scene.input_with(mut app, .Resize { width: COMPACT_WIDTH, height: COMPACT_HEIGHT }, draw, on)
     let _ = scene.step_with(app, mut shell, ui.OutlineText {}, draw)
     let corner = 14 * 56 + 39
     let before = app.world.cells[corner]
