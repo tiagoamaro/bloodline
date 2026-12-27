@@ -205,7 +205,7 @@ Both tables report **microseconds per generation**. Lower is faster. Bold marks 
 
 The second pass repeats the same seeds in the same process. On the largest Ecosystem board, ZJIT took 628.74 µs per generation and YJIT took 880.45 µs.
 
-| Mode | Board | Blood | Rust | CRuby | YJIT | ZJIT | Spinel |
+| Mode | Board | Blood | Rust | CRuby (no JIT) | Ruby + YJIT | Ruby + ZJIT | Spinel |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Classic | 56 × 28 | 14.82 | 17.24 | 257.19 | 29.23 | 23.71 | **11.02** |
 | Classic | 112 × 56 | 58.84 | 69.20 | 1006.36 | 117.60 | 92.47 | **41.50** |
@@ -221,7 +221,7 @@ The second pass repeats the same seeds in the same process. On the largest Ecosy
 
 Each process starts with a fresh runtime. Timing begins when the first board is ready to advance.
 
-| Mode | Board | Blood | Rust | CRuby | YJIT | ZJIT | Spinel |
+| Mode | Board | Blood | Rust | CRuby (no JIT) | Ruby + YJIT | Ruby + ZJIT | Spinel |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Classic | 56 × 28 | 14.85 | 17.32 | 255.55 | 34.57 | 27.78 | **11.04** |
 | Classic | 112 × 56 | 58.51 | 68.77 | 1002.92 | 172.75 | 149.09 | **42.56** |
