@@ -180,39 +180,41 @@ The [MIT License](LICENSE) covers Bloodline and its artwork, including the Image
 
 ## Benchmarks
 
-Rust ran the default 56 × 28 Ecosystem simulation **3.19× as fast as Blood**. Rust also led in Chaos. Blood ran Classic **1.29–1.30× as fast as Rust** across all three board sizes.
-
-These results are for commit `f89e28f` on an Apple M4 Pro running macOS 27.3, with Blood 0.0.21 and Rust 1.99.1.
+**Spinel led Classic at every size. Rust led Ecosystem and Chaos.** On the largest Classic board, Spinel ran the same Ruby code 5.07× as fast as YJIT and 24.57× as fast as CRuby.
 
 ### Simulation
 
-Lower times are better. Both engines produced identical final ASCII boards in every run.
+Times are **microseconds per generation** on an Apple M4 Pro running macOS 27.3. Bold marks the lowest time in each row.
 
-| Mode | Board | Blood (µs/generation) | Rust (µs/generation) | Faster engine |
-| --- | ---: | ---: | ---: | ---: |
-| Classic | 56 × 28 | 13.21 | 17.11 | Blood 1.29× |
-| Classic | 112 × 56 | 53.20 | 68.64 | Blood 1.29× |
-| Classic | 224 × 112 | 211.43 | 275.35 | Blood 1.30× |
-| Ecosystem | 56 × 28 | 41.98 | 13.17 | Rust 3.19× |
-| Ecosystem | 112 × 56 | 167.91 | 55.92 | Rust 3.00× |
-| Ecosystem | 224 × 112 | 663.07 | 215.16 | Rust 3.08× |
-| Chaos | 56 × 28 | 55.04 | 15.92 | Rust 3.46× |
-| Chaos | 112 × 56 | 222.26 | 63.17 | Rust 3.52× |
-| Chaos | 224 × 112 | 879.43 | 244.08 | Rust 3.60× |
+The Blood 0.0.21 and Rust 1.99.1 results come from the earlier run at `f89e28f`. We measured Ruby separately at `16a3d0e` with the same workload. The three Ruby columns use [one simulation](ruby/world.rb) under CRuby 4.0.10 with YJIT disabled, the same Ruby with YJIT enabled, and Spinel 2026.12.22.1.
+
+Run `make benchmark` from `ruby/` to reproduce the Ruby columns. All three engines passed the 36 Blood reference checks and produced identical benchmark boards. All 63 distinct final boards also matched Rust byte for byte.
+
+| Mode | Board | Blood | Rust | CRuby | YJIT | Spinel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic | 56 × 28 | 13.21 | 17.11 | 259.73 | 41.96 | **10.65** |
+| Classic | 112 × 56 | 53.20 | 68.64 | 998.15 | 172.07 | **41.14** |
+| Classic | 224 × 112 | 211.43 | 275.35 | 3977.68 | 820.46 | **161.92** |
+| Ecosystem | 56 × 28 | 41.98 | **13.17** | 451.30 | 308.99 | 16.91 |
+| Ecosystem | 112 × 56 | 167.91 | **55.92** | 1785.17 | 1265.74 | 65.93 |
+| Ecosystem | 224 × 112 | 663.07 | **215.16** | 7054.84 | 4950.49 | 255.97 |
+| Chaos | 56 × 28 | 55.04 | **15.92** | 529.66 | 371.34 | 20.00 |
+| Chaos | 112 × 56 | 222.26 | **63.17** | 2106.68 | 1494.65 | 80.34 |
+| Chaos | 224 × 112 | 879.43 | **244.08** | 8410.22 | 5909.62 | 318.44 |
 
 Temporary command-line drivers called Blood’s `advance` and Rust’s `World::step` directly, without rendering or history tracking. The drivers used `blood build --release` and `rustc --edition 2024 -O`.
 
 Each board ran for 128 generations. Starting at seed 82741, the small, medium and large boards used 16, 4 and 1 consecutive seeds respectively. Each run repeated its seed set four times for 12,845,056 cell updates.
 
-After one warm-up, we alternated engine order over seven timed runs per case. We subtracted the median runtime with zero steps from the median full runtime, then divided by the number of generations. This accounts for process startup, board setup and output.
+After one warm-up, we varied engine order over seven timed runs per case. We subtracted the median runtime with zero steps from the median full runtime, then divided by the number of generations. This accounts for process startup, board setup and output.
 
 ### Headless preview export
 
-Both release builds exported the same 2100 × 1448 PNGs byte for byte. Each time includes startup, graphics initialization and PNG output. These measurements don’t predict interactive frame rates.
+Each application reproduced its own 2100 × 1448 previews byte for byte. These times include startup, graphics initialization and PNG output. They don’t measure interactive frame rates.
 
-| Preview | Blood (ms) | Rust (ms) | Faster engine |
+| Preview | Blood (ms) | Rust (ms) | Ruby with Spinel and raylib (ms) |
 | --- | ---: | ---: | ---: |
-| ASCII | 72.57 | 59.86 | Rust 1.21× |
-| Pixel art | 88.96 | 65.20 | Rust 1.36× |
+| ASCII | 75.40 | **64.15** | 301.25 |
+| Pixel art | 92.19 | **67.37** | 291.24 |
 
-Each result is the median of ten runs after one warm-up, alternating engine order. Both builds used `--headless-render <path> --frames 1` with seed 82741 at generation zero. Pixel art also used `--art`.
+We reran all three apps at `1aee169` with one warm-up and ten timed runs per preview, rotating the order. Each value is the median elapsed time for `--headless-render <path> --frames 1` at generation zero with seed 82741. Pixel art also used `--art`. The final simulation benchmark was still running during this export test.
