@@ -1,50 +1,73 @@
 require "open3"
 require_relative "world"
 
-ENGINES = {
-  "Spinel" => ["./build/benchmark"],
-  "CRuby" => [RbConfig.ruby, "--disable-yjit", "benchmark.rb"],
-  "YJIT" => [RbConfig.ruby, "--yjit", "benchmark.rb"]
+RUBY_FLAGS = {
+  "CRuby" => ["--disable-yjit", "--disable-zjit"],
+  "YJIT" => ["--yjit"],
+  "ZJIT" => ["--zjit"]
 }
-GENERATIONS = 128
-REPEATS = 4
-SAMPLES = 7
-MICROSECONDS = 1_000_000
 
-# @return [Float] process time including board construction and output
-def measure(command, args, references)
-  start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  output, status = Open3.capture2(*command, *args)
-  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
-  abort "Benchmark failed: #{command}" if !status.success? || output.empty?
-  references[args] ||= output
-  abort "Board mismatch: #{command} #{args}" if references[args] != output
-  elapsed
+# Some builds accept the flag but only warn when the requested JIT is absent.
+RUBY_FLAGS.each do |engine, flags|
+  probe = <<~RUBY
+    yjit = defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?
+    zjit = defined?(RubyVM::ZJIT) && RubyVM::ZJIT.enabled?
+    exit((!!yjit == (ARGV.first == "YJIT")) && (!!zjit == (ARGV.first == "ZJIT")))
+  RUBY
+  if !system(RbConfig.ruby, *flags, "-e", probe, engine)
+    abort "Cannot run #{engine} with #{RUBY_DESCRIPTION}. Use Ruby 4.1 with both JITs built."
+  end
+end
+exit if ARGV == ["--check"]
+
+ENGINES = RUBY_FLAGS.transform_values { |flags| [RbConfig.ruby, *flags, "benchmark.rb"] }
+ENGINES["Spinel"] = ["./build/benchmark"]
+if ARGV.include?("--all")
+  ENGINES["Blood"] = ["./build/blood/bloodline"]
+  ENGINES["Rust"] = ["./build/rust-benchmark"]
+end
+
+GENERATIONS = 128
+SAMPLES = 3
+PASSES = 2
+NS_PER_US = 1_000.0
+
+# @return [Array<Float>] first and repeated pass times in microseconds per generation
+def measure(engine, mode, width, reference)
+  seeds = (MAX_WIDTH / width)**2
+  args = [mode, width, GENERATIONS, seeds, PASSES].map(&:to_s)
+  output, status = Open3.capture2(*ENGINES.fetch(engine), *args)
+  abort "#{engine} failed for #{args}" if !status.success?
+
+  lines = output.lines(chomp: true)
+  abort "Incomplete #{engine} output" if lines.length != PASSES * (seeds + 1)
+  lines.each_slice(seeds + 1).map do |boards|
+    elapsed = Integer(boards.pop)
+    abort "Invalid #{engine} timer" if elapsed <= 0
+    boards.each_with_index do |board, offset|
+      reference[offset] ||= board
+      if board.length != width * width / 2 || board != reference[offset]
+        abort "#{engine} mismatch at mode #{mode}, width #{width}, seed #{INITIAL_SEED + offset}"
+      end
+    end
+    elapsed / (GENERATIONS * seeds * NS_PER_US)
+  end
 end
 
 $stdout.sync = true
-abort "Ruby needs YJIT support" if !system(RbConfig.ruby, "--yjit", "-e", "exit RubyVM::YJIT.enabled?")
-puts "mode,width,engine,us_per_generation"
+puts "mode,width,engine,first_us_per_generation,warm_us_per_generation"
 %w[Classic Ecosystem Chaos].each_with_index do |name, mode|
   [START_WIDTH, START_WIDTH * 2, MAX_WIDTH].each do |width|
-    references = {}
+    reference = []
     samples = Hash.new { |hash, key| hash[key] = [] }
-    (0..SAMPLES).each do |round|
+    SAMPLES.times do |round|
       ENGINES.keys.rotate(round).each do |engine|
-        %w[baseline full].each do |trial|
-          steps = trial == "full" ? GENERATIONS : 0
-          args = [mode, width, steps, REPEATS].map(&:to_s)
-          elapsed = measure(ENGINES.fetch(engine), args, references)
-          samples[[engine, trial]] << elapsed if round > 0
-        end
+        samples[engine] << measure(engine, mode, width, reference)
       end
     end
-    generations = GENERATIONS * REPEATS * (MAX_WIDTH / width)**2
-    ENGINES.each_key do |engine|
-      baseline = samples[[engine, "baseline"]].sort[SAMPLES / 2]
-      full = samples[[engine, "full"]].sort[SAMPLES / 2]
-      time = (full - baseline) * MICROSECONDS / generations
-      puts "#{name},#{width},#{engine},#{time.round(2)}"
+    samples.each do |engine, runs|
+      medians = runs.transpose.map { |times| format("%.2f", times.sort[SAMPLES / 2]) }
+      puts [name, width, engine, *medians].join(",")
     end
   end
 end

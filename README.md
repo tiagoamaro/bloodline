@@ -2,15 +2,15 @@
 
 # Bloodline
 
-Bloodline is a native cellular automaton sandbox with three implementations, [Blood](blood/), [Rust](rust/) and [Ruby compiled with Spinel](ruby/). Grow a forest, drop a meteor or watch a glider cross the edge of the world.
+Grow a forest, drop a meteor or watch a glider cross the edge of a planet. Bloodline is a cellular automaton sandbox with three native desktop apps written in [Blood](blood/), [Rust](rust/) and [Ruby compiled with Spinel](ruby/).
 
 All three versions use the same simulation rules, seeded generator, controls and [sprite sheet](assets/sprites.png). The native toolkits render fonts and buttons slightly differently.
 
-[Compare all five execution engines](#benchmarks) or [jump to the controls](#controls).
+[Compare six simulation engines](#benchmarks) or [jump to the controls](#controls).
 
 ## Run on macOS
 
-Choose one version. Start in the repository root.
+Choose one app and start in the repository root. The Ruby benchmarks also run without opening a window.
 
 ### Rust
 
@@ -39,7 +39,17 @@ Use `blood run -- --art` to start in pixel-art mode.
 
 [Spinel](https://github.com/matz/spinel) compiles the Ruby code to a native executable. A [raylib](https://www.raylib.com/) adapter draws the board and handles window input. You can launch the app from any directory. Keep the executable in `ruby/build/` so it can find the repository’s `assets/sprites.png`.
 
-Use Xcode Command Line Tools, Ruby 4 with Prism and YJIT, and the GitHub CLI. To build with the tested macOS releases without a system-wide installation, run the following commands.
+Use Xcode Command Line Tools, Ruby with Prism and the GitHub CLI to build the app. For the benchmark, use **Ruby 4.1.0 compiled with both YJIT and ZJIT**. The JITs run in separate processes. Spinel builds the desktop executable ahead of time.
+
+If you use [mise](https://mise.jdx.dev/), install Rust first so Ruby can compile both JITs. These commands select Ruby in the current shell and leave your global default alone.
+
+```sh
+MISE_RUBY_COMPILE=true RUBY_CONFIGURE_OPTS="--enable-yjit --enable-zjit --disable-install-doc" mise install ruby@4.1.0
+export PATH="$(mise where ruby@4.1.0)/bin:$PATH"
+ruby -v
+```
+
+Build Spinel and unpack raylib locally in the ignored `ruby/build/` directory.
 
 ```sh
 cd ruby
@@ -57,7 +67,7 @@ Use `./build/bloodline --art` for pixel art. To use existing installations, pass
 
 ## Previews
 
-All three apps open paused on Ecosystem seed 82741. Press **Space** to start or pause. Press **A** to switch artwork without restarting.
+All three apps open paused in Ecosystem mode with seed 82741. Press **Space** to start or pause. Press **A** to switch artwork without restarting.
 
 | Blood | Rust | Ruby (Spinel) |
 | --- | --- | --- |
@@ -140,15 +150,19 @@ Events strike inside the current view, even when it wraps across an edge. Colore
 
 The [Rust](rust/src/world.rs) and [Ruby](ruby/test_world.rb) simulation tests compare 36 board checksums against Blood. They cover every mode and size at generation zero, after ten steps, after four disasters and one step later.
 
-### Ruby
+### Ruby and cross-language benchmarks
 
-Run from `ruby/` after the setup above. CRuby, YJIT and Spinel run the same [simulation](ruby/world.rb) and [controls tests](ruby/test_game.rb). The desktop app uses Spinel and raylib.
+Run from `ruby/` after [setting up Spinel](#ruby-with-spinel). In a new shell, use `mise exec ruby@4.1.0 -- make benchmark-all` to select the installed Ruby for one run. CRuby with both JITs off, YJIT, ZJIT and Spinel share the [simulation](ruby/world.rb) and [controls tests](ruby/test_game.rb). Simulation tests and benchmarks run without raylib. The launch check and previews require a graphics session.
+
+`make benchmark-all` also needs `blood` and `rustc` on your PATH. It compiles the [native drivers](benchmarks/) against the same world code as the desktop apps.
 
 ```sh
-make test       # 36 Blood reference checks and controls tests per engine
-make test-launch # open one frame from ruby/build/ and ruby/
-make benchmark  # verify final boards and print microseconds per generation
-make previews   # render both PNGs using a hidden raylib window
+make check-jits     # verify each runtime before timing it
+make test           # run the board checks and controls tests on all four Ruby engines
+make benchmark      # compare CRuby, YJIT, ZJIT and Spinel
+make benchmark-all  # include Blood and Rust
+make test-launch    # open one desktop frame from ruby/build/ and ruby/
+make previews       # render both PNGs using a hidden raylib window
 ```
 
 ### Rust
@@ -183,41 +197,59 @@ The [MIT License](LICENSE) covers Bloodline and its artwork, including the Image
 
 ## Benchmarks
 
-**Spinel led Classic at every size. Rust led Ecosystem and Chaos.** On the largest Classic board, Spinel ran the same Ruby code 5.07× as fast as YJIT and 24.57× as fast as CRuby.
+**ZJIT beat YJIT in all nine cases on Ruby 4.1.0.** ZJIT ran 1.08–1.27× as many generations per second on the first pass and 1.23–1.40× as many on the second. Spinel led Classic at every size. Rust led Ecosystem and Chaos.
 
-### Simulation
+Both tables report **microseconds per generation**. Lower is faster. Bold marks the fastest engine for each board.
 
-Times are **microseconds per generation** on an Apple M4 Pro running macOS 27.3. Bold marks the lowest time in each row.
+### Warm simulation
 
-The Blood 0.0.21 and Rust 1.99.1 results come from the earlier run at `f89e28f`. We measured Ruby separately at `16a3d0e` with the same workload. The three Ruby columns use [one simulation](ruby/world.rb) under CRuby 4.0.10 with YJIT disabled, the same Ruby with YJIT enabled, and Spinel 2026.12.22.1.
+The second pass repeats the same seeds in the same process. On the largest Ecosystem board, ZJIT took 628.74 µs per generation and YJIT took 880.45 µs.
 
-Run `make benchmark` from `ruby/` to reproduce the Ruby columns. Allow about seven minutes on an M4 Pro. The [runner](ruby/compare.rb) prints three CSV rows after each board size finishes. All three engines passed the 36 Blood reference checks and produced identical benchmark boards. All 63 distinct final boards also matched Rust byte for byte.
+| Mode | Board | Blood | Rust | CRuby | YJIT | ZJIT | Spinel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic | 56 × 28 | 14.82 | 17.24 | 257.19 | 29.23 | 23.71 | **11.02** |
+| Classic | 112 × 56 | 58.84 | 69.20 | 1006.36 | 117.60 | 92.47 | **41.50** |
+| Classic | 224 × 112 | 229.14 | 272.49 | 4000.55 | 508.51 | 370.18 | **167.86** |
+| Ecosystem | 56 × 28 | 44.57 | **13.02** | 451.27 | 53.77 | 40.45 | 17.12 |
+| Ecosystem | 112 × 56 | 177.41 | **52.30** | 1792.78 | 221.13 | 159.42 | 67.05 |
+| Ecosystem | 224 × 112 | 690.06 | **209.26** | 7080.88 | 880.45 | 628.74 | 259.05 |
+| Chaos | 56 × 28 | 58.09 | **15.22** | 529.60 | 62.75 | 48.19 | 20.22 |
+| Chaos | 112 × 56 | 232.78 | **60.60** | 2105.51 | 260.93 | 192.06 | 82.88 |
+| Chaos | 224 × 112 | 933.21 | **242.41** | 8452.32 | 989.48 | 758.77 | 306.71 |
 
-| Mode | Board | Blood | Rust | CRuby | YJIT | Spinel |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Classic | 56 × 28 | 13.21 | 17.11 | 259.73 | 41.96 | **10.65** |
-| Classic | 112 × 56 | 53.20 | 68.64 | 998.15 | 172.07 | **41.14** |
-| Classic | 224 × 112 | 211.43 | 275.35 | 3977.68 | 820.46 | **161.92** |
-| Ecosystem | 56 × 28 | 41.98 | **13.17** | 451.30 | 308.99 | 16.91 |
-| Ecosystem | 112 × 56 | 167.91 | **55.92** | 1785.17 | 1265.74 | 65.93 |
-| Ecosystem | 224 × 112 | 663.07 | **215.16** | 7054.84 | 4950.49 | 255.97 |
-| Chaos | 56 × 28 | 55.04 | **15.92** | 529.66 | 371.34 | 20.00 |
-| Chaos | 112 × 56 | 222.26 | **63.17** | 2106.68 | 1494.65 | 80.34 |
-| Chaos | 224 × 112 | 879.43 | **244.08** | 8410.22 | 5909.62 | 318.44 |
+### First simulation pass
 
-Temporary command-line drivers called Blood’s `advance` and Rust’s `World::step` directly, without rendering or history tracking. The drivers used `blood build --release` and `rustc --edition 2024 -O`.
+Each process starts with a fresh runtime. Timing begins when the first board is ready to advance.
 
-Each board ran for 128 generations. Starting at seed 82741, the small, medium and large boards used 16, 4 and 1 consecutive seeds respectively. Each run repeated its seed set four times for 12,845,056 cell updates.
+| Mode | Board | Blood | Rust | CRuby | YJIT | ZJIT | Spinel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic | 56 × 28 | 14.85 | 17.32 | 255.55 | 34.57 | 27.78 | **11.04** |
+| Classic | 112 × 56 | 58.51 | 68.77 | 1002.92 | 172.75 | 149.09 | **42.56** |
+| Classic | 224 × 112 | 232.13 | 271.46 | 4008.42 | 1319.89 | 1187.58 | **174.04** |
+| Ecosystem | 56 × 28 | 46.06 | **12.94** | 449.04 | 56.43 | 45.31 | 17.07 |
+| Ecosystem | 112 × 56 | 177.01 | **52.56** | 1788.44 | 272.37 | 226.44 | 66.88 |
+| Ecosystem | 224 × 112 | 693.96 | **208.79** | 7077.91 | 1801.53 | 1664.01 | 270.63 |
+| Chaos | 56 × 28 | 57.97 | **15.10** | 530.86 | 65.80 | 54.09 | 20.09 |
+| Chaos | 112 × 56 | 232.00 | **60.37** | 2099.64 | 334.38 | 263.61 | 82.07 |
+| Chaos | 224 × 112 | 927.67 | **240.67** | 8450.88 | 2066.77 | 1915.41 | 340.87 |
 
-After one warm-up, we varied engine order over seven timed runs per case. We subtracted the median runtime with zero steps from the median full runtime, then divided by the number of generations. This accounts for process startup, board setup and output.
+### How to reproduce the simulation
+
+Run `make benchmark-all` from `ruby/` after the [development setup](#development). The [runner](ruby/compare.rb) prints six CSV rows per case. Each row reports the median time per generation across three fresh processes. The runner rotates engine order between rounds.
+
+Each process runs the same workload twice. The first pass includes any JIT compilation during simulation. The second pass starts with fresh boards in the same process so compiled code can be reused. Neither pass includes process startup, board construction, drawing, population tracking or output.
+
+Each board advances 128 generations. Starting at seed 82741, the three sizes use 16, 4 and 1 consecutive seeds respectively. Each pass updates 3,211,264 cells. The runner checks all 63 final boards byte for byte across engines, passes and rounds.
+
+We used an Apple M4 Pro running macOS 27.3, Blood 0.0.21 in release mode, Rust 1.99.1 with `-O`, Ruby 4.1.0 and Spinel 2026.12.22.1. The four Ruby columns run [the same source](ruby/world.rb). CRuby has both JITs disabled. YJIT and ZJIT each run with only the named compiler enabled.
 
 ### Headless preview export
 
-Each application reproduced its own 2100 × 1448 previews byte for byte. These times include startup, graphics initialization and PNG output. They don’t measure interactive frame rates.
+Only the three desktop apps render previews. Each application reproduced its own 2100 × 1448 previews byte for byte. These times include startup, graphics initialization and PNG output. They don’t measure interactive frame rates.
 
 | Preview | Blood (ms) | Rust (ms) | Ruby with Spinel and raylib (ms) |
 | --- | ---: | ---: | ---: |
 | ASCII | 75.89 | **63.19** | 291.23 |
 | Pixel art | 90.45 | **63.66** | 281.99 |
 
-We reran all three apps at `1aee169` with one warm-up and ten timed runs per preview, rotating the order. Each value is the median elapsed time for `--headless-render <path> --frames 1` at generation zero with seed 82741. Pixel art also used `--art`. We ran this test after the simulation benchmark finished.
+These earlier measurements used all three apps at `1aee169` with one warm-up and ten timed runs per preview, rotating the order. Each value is the median elapsed time for `--headless-render <path> --frames 1` at generation zero with seed 82741. Pixel art also used `--art`.

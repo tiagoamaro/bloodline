@@ -1,0 +1,37 @@
+namespace bloodline
+
+const INITIAL_SEED: u64 = 82741
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 5 { return 1 }
+        let modes = [Mode.Classic, Mode.Ecosystem, Mode.Chaos]
+        try {
+            let mode = modes[std.num.parse_u64(args[0])?]
+            let width = std.num.parse_u64(args[1])?
+            let steps = std.num.parse_u64(args[2])?
+            let seeds = std.num.parse_u64(args[3])?
+            let passes = std.num.parse_u64(args[4])?
+            for pass in 0..passes {
+                let elapsed = 0u64
+                for offset in 0..seeds {
+                    let w = planet(width, width / 2, INITIAL_SEED + offset, mode)
+                    let timer = std.time.Timer.start()
+                    for step in 0..steps { advance(mut w) }
+                    elapsed += timer.elapsed_ns()
+                    let board = std.bytes.Bytes.new()
+                    for i in 0..w.cells.len() { board.push_str(glyph(w.cells[i])) }
+                    board.push_str("\n")
+                    std.sys.Stdio.write_out(board)?
+                }
+                std.sys.Stdio.write_out(std.bytes.of_str("$elapsed\n"))?
+            }
+            0u8
+        } catch {
+            std.Malformed { .. } => 1u8
+            std.Overflow { .. } => 1u8
+            std.sys.IoError { .. } => 1u8
+        }
+    }
+}
