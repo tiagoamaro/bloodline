@@ -44,7 +44,7 @@ benchmark: test $(BUILD)/benchmark
 	$(RUBY) compare.rb
 
 benchmark-all: test $(BUILD)/benchmark $(BUILD)/rust-benchmark $(BUILD)/blood/bloodline
-	$(RUBY) compare.rb --all
+	$(RUBY) compare.rb --all $(if $(filter 1,$(MEMORY)),--memory)
 
 $(BUILD)/rust-benchmark: ../benchmarks/driver.rs ../rust/src/world.rs
 	mkdir -p $(BUILD)

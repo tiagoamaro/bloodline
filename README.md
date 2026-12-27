@@ -152,7 +152,7 @@ The [Rust](rust/src/world.rs) and [Ruby](ruby/test_world.rb) simulation tests co
 
 ### Ruby and cross-language benchmarks
 
-Run from `ruby/` after [setting up Spinel](#ruby-with-spinel). In a new shell, use `mise exec ruby@4.1.0 -- make benchmark-all` to select the installed Ruby for one run. CRuby with both JITs off, YJIT, ZJIT and Spinel share the [simulation](ruby/world.rb) and [controls tests](ruby/test_game.rb). Simulation tests and benchmarks run without raylib. The launch check and previews require a graphics session.
+Run from `ruby/` after [setting up Spinel](#ruby-with-spinel). In a new shell, use `make benchmark-all RUBY="$(mise where ruby@4.1.0)/bin/ruby"` to select the installed Ruby for one run. CRuby with both JITs off, YJIT, ZJIT and Spinel share the [simulation](ruby/world.rb) and [controls tests](ruby/test_game.rb). Simulation tests and benchmarks run without raylib. The launch check and previews require a graphics session.
 
 `make benchmark-all` also needs `blood` and `rustc` on your PATH. It compiles the [native drivers](benchmarks/) against the same world code as the desktop apps.
 
@@ -161,6 +161,7 @@ make check-jits     # verify each runtime before timing it
 make test           # run the board checks and controls tests on all four Ruby engines
 make benchmark      # compare CRuby, YJIT, ZJIT and Spinel
 make benchmark-all  # include Blood and Rust
+make benchmark-all MEMORY=1  # also report peak resident memory on macOS
 make test-launch    # open one desktop frame from ruby/build/ and ruby/
 make previews       # render both PNGs using a hidden raylib window
 ```
@@ -199,7 +200,7 @@ The [MIT License](LICENSE) covers Bloodline and its artwork, including the Image
 
 **ZJIT beat YJIT in all nine cases on Ruby 4.1.0.** ZJIT ran 1.08–1.27× as many generations per second on the first pass and 1.23–1.40× as many on the second. Spinel led Classic at every size. Rust led Ecosystem and Chaos.
 
-Both tables report **microseconds per generation**. Lower is faster. Bold marks the fastest engine for each board.
+The first two tables report **microseconds per generation**. Lower is faster. Bold marks the fastest engine for each board. The [memory table](#peak-resident-memory) reports peak usage separately.
 
 ### Warm simulation
 
@@ -232,6 +233,26 @@ Each process starts with a fresh runtime. Timing begins when the first board is 
 | Chaos | 56 × 28 | 57.97 | **15.10** | 530.86 | 65.80 | 54.09 | 20.09 |
 | Chaos | 112 × 56 | 232.00 | **60.37** | 2099.64 | 334.38 | 263.61 | 82.07 |
 | Chaos | 224 × 112 | 927.67 | **240.67** | 8450.88 | 2066.77 | 1915.41 | 340.87 |
+
+### Peak resident memory
+
+Ruby + ZJIT used 1.09–2.67 MiB more peak resident memory than Ruby + YJIT across these workloads. Bold marks the lowest **MiB** value per row, including ties at the displayed precision.
+
+| Mode | Board | Blood | Rust | CRuby (no JIT) | Ruby + YJIT | Ruby + ZJIT | Spinel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic | 56 × 28 | **1.62** | 1.64 | 17.25 | 18.52 | 20.30 | 2.73 |
+| Classic | 112 × 56 | 1.77 | **1.64** | 17.38 | 18.64 | 19.73 | 3.75 |
+| Classic | 224 × 112 | 1.95 | **1.69** | 16.88 | 18.25 | 19.41 | 3.75 |
+| Ecosystem | 56 × 28 | **1.62** | **1.62** | 17.58 | 18.78 | 21.17 | 2.73 |
+| Ecosystem | 112 × 56 | 1.77 | **1.64** | 17.62 | 18.92 | 20.72 | 3.77 |
+| Ecosystem | 224 × 112 | 2.08 | **1.69** | 17.36 | 18.53 | 20.30 | 3.73 |
+| Chaos | 56 × 28 | **1.62** | **1.62** | 17.83 | 18.88 | 21.55 | 2.78 |
+| Chaos | 112 × 56 | 1.77 | **1.64** | 17.77 | 18.97 | 20.84 | 3.78 |
+| Chaos | 224 × 112 | 2.16 | **1.69** | 17.36 | 18.66 | 20.33 | 3.78 |
+
+Run `make benchmark-all MEMORY=1` from `ruby/` on macOS to add `peak_rss_mib` to the CSV. We measured memory separately from the timing tables using the same workloads. Each value is the median of three process peaks reported by `/usr/bin/time -l` as maximum resident set size, converted from bytes to MiB.
+
+Each peak covers startup, both simulation passes and board output, including runtime and JIT memory. The desktop UI and graphics assets are outside this measurement.
 
 ### How to reproduce the simulation
 
