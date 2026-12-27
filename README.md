@@ -118,6 +118,15 @@ Events strike inside the current view, even when it wraps across an edge. Colore
 
 The [Rust simulation tests](rust/src/world.rs) compare 36 board checksums against Blood. They cover every mode and size at generation zero, after ten steps, after four disasters and one step later.
 
+### Ruby simulation
+
+Run from `ruby/` with YJIT-enabled Ruby 4 and [Spinel](https://github.com/matz/spinel) on your PATH. The same [world](ruby/world.rb) runs under all three engines.
+
+```sh
+make test       # 36 Blood reference checks each on CRuby, YJIT and Spinel
+make benchmark  # verify final boards and print microseconds per generation
+```
+
 ### Rust
 
 Run from `rust/`. The [renderer](rust/src/capture.rs) uses the same wgpu drawing code for screenshots without opening a window. Headless rendering requires a compatible graphics adapter.
