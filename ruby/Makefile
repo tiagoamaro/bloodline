@@ -1,13 +1,35 @@
 RUBY ?= ruby
-SPINEL ?= spinel
 BUILD := build
+LOCAL_SPINEL := $(BUILD)/spinel-2026.12.22.1/spinel
+SPINEL ?= $(if $(wildcard $(LOCAL_SPINEL)),$(LOCAL_SPINEL),spinel)
 
-.PHONY: test benchmark
+LOCAL_RAYLIB := $(BUILD)/raylib-6.2_macos
+RAYLIB ?= $(if $(wildcard $(LOCAL_RAYLIB)/lib/libraylib.a),$(LOCAL_RAYLIB),$(shell brew --prefix raylib))
+FRAMEWORKS := -Wl,-framework,Cocoa,-framework,OpenGL,-framework,IOKit,-framework,CoreVideo,-framework,QuartzCore
 
-test: $(BUILD)/test_world
+.PHONY: all test benchmark previews
+all: $(BUILD)/bloodline
+
+$(BUILD)/raylib.o: raylib.c
+	mkdir -p $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -I$(RAYLIB)/include -c $< -o $@
+
+$(BUILD)/bloodline: main.rb view.rb game.rb world.rb raylib.rb $(BUILD)/raylib.o
+	$(SPINEL) main.rb -o $@ --link $(BUILD)/raylib.o --link $(RAYLIB)/lib/libraylib.a --link $(FRAMEWORKS)
+
+previews: $(BUILD)/bloodline
+	./$< --headless-render ../previews/ruby-ascii.png --frames 3
+	./$< --art --headless-render ../previews/ruby-art.png --frames 3
+
+$(BUILD)/test_game: game.rb
+
+test: $(BUILD)/test_world $(BUILD)/test_game
 	$(RUBY) --disable-yjit test_world.rb
 	$(RUBY) --yjit test_world.rb
 	./$(BUILD)/test_world
+	$(RUBY) --disable-yjit test_game.rb
+	$(RUBY) --yjit test_game.rb
+	./$(BUILD)/test_game
 
 benchmark: test $(BUILD)/benchmark
 	$(RUBY) compare.rb

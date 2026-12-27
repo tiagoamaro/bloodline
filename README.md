@@ -2,9 +2,9 @@
 
 # Bloodline
 
-Bloodline is a native cellular automaton sandbox with two implementations, [Blood](blood/) and [Rust](rust/). Grow a forest, drop a meteor or watch a glider cross the edge of the world.
+Bloodline is a native cellular automaton sandbox with three implementations, [Blood](blood/), [Rust](rust/) and [Ruby compiled with Spinel](ruby/). Grow a forest, drop a meteor or watch a glider cross the edge of the world.
 
-Both versions use the same simulation rules, seeded generator, controls and [sprite sheet](assets/sprites.png). The native toolkits render fonts and buttons slightly differently.
+All three versions use the same simulation rules, seeded generator, controls and [sprite sheet](assets/sprites.png). The native toolkits render fonts and buttons slightly differently.
 
 ## Run on macOS
 
@@ -33,14 +33,34 @@ blood run
 
 Use `blood run -- --art` to start in pixel-art mode.
 
+### Ruby with Spinel
+
+[Spinel](https://github.com/matz/spinel) compiles the Ruby code to a native executable. A [raylib](https://www.raylib.com/) adapter draws the board and handles window input. The executable needs the shared sprite sheet at runtime. Run it from `ruby/`.
+
+Use Xcode Command Line Tools, Ruby 4 with Prism and YJIT, and the GitHub CLI. To build with the tested macOS releases without a system-wide installation, run the following commands.
+
+```sh
+cd ruby
+mkdir -p build
+gh release download 2026.12.22.1 --repo matz/spinel --pattern spinel-2026.12.22.1.tar.xz --dir build
+tar -xf build/spinel-2026.12.22.1.tar.xz -C build
+make -C build/spinel-2026.12.22.1
+gh release download 6.2 --repo raysan5/raylib --pattern raylib-6.2_macos.tar.gz --dir build
+tar -xf build/raylib-6.2_macos.tar.gz -C build
+make
+./build/bloodline
+```
+
+Use `./build/bloodline --art` for pixel art. To use existing installations, pass `SPINEL=/path/to/spinel RAYLIB=/path/to/raylib` to `make`. The raylib directory must contain `include/raylib.h` and `lib/libraylib.a`.
+
 ## Previews
 
-Both apps open paused on Ecosystem seed 82741. Press **Space** to start or pause. Press **A** to switch artwork without restarting.
+All three apps open paused on Ecosystem seed 82741. Press **Space** to start or pause. Press **A** to switch artwork without restarting.
 
-| Blood | Rust |
-| --- | --- |
-| ![Blood ASCII](previews/blood-ascii.png) | ![Rust ASCII](previews/rust-ascii.png) |
-| ![Blood pixel art](previews/blood-art.png) | ![Rust pixel art](previews/rust-art.png) |
+| Blood | Rust | Ruby (Spinel) |
+| --- | --- | --- |
+| ![Blood ASCII](previews/blood-ascii.png) | ![Rust ASCII](previews/rust-ascii.png) | ![Ruby ASCII](previews/ruby-ascii.png) |
+| ![Blood pixel art](previews/blood-art.png) | ![Rust pixel art](previews/rust-art.png) | ![Ruby pixel art](previews/ruby-art.png) |
 
 ## Try a glider
 
@@ -116,15 +136,16 @@ Events strike inside the current view, even when it wraps across an edge. Colore
 
 ## Development
 
-The [Rust simulation tests](rust/src/world.rs) compare 36 board checksums against Blood. They cover every mode and size at generation zero, after ten steps, after four disasters and one step later.
+The [Rust](rust/src/world.rs) and [Ruby](ruby/test_world.rb) simulation tests compare 36 board checksums against Blood. They cover every mode and size at generation zero, after ten steps, after four disasters and one step later.
 
-### Ruby simulation
+### Ruby
 
-Run from `ruby/` with YJIT-enabled Ruby 4 and [Spinel](https://github.com/matz/spinel) on your PATH. The same [world](ruby/world.rb) runs under all three engines.
+Run from `ruby/` after the setup above. The same [world](ruby/world.rb) runs under all three engines.
 
 ```sh
 make test       # 36 Blood reference checks each on CRuby, YJIT and Spinel
 make benchmark  # verify final boards and print microseconds per generation
+make previews   # render both PNGs using a hidden raylib window
 ```
 
 ### Rust
@@ -155,7 +176,7 @@ blood build
 
 ## License
 
-The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](assets/banner.png), [sprite sheet](assets/sprites.png) and all four previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.
+The [MIT License](LICENSE) covers Bloodline and its artwork, including the ImageGen [banner](assets/banner.png), [sprite sheet](assets/sprites.png) and all six previews. You can use, reproduce, modify and distribute these assets, including commercially. Include the copyright and permission notice with copies or substantial portions.
 
 ## Benchmarks
 
