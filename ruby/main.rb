@@ -33,7 +33,7 @@ if hidden && limit == 0
   limit = 1
 end
 if Ray.bl_open(WINDOW_WIDTH, WINDOW_HEIGHT, hidden ? 1 : 0) == 0
-  abort "Cannot open raylib or load ../assets/sprites.png. Run from ruby/."
+  abort "Cannot initialize raylib or load assets/sprites.png. Keep the executable in ruby/build/."
 end
 view = View.new(Game.new(art))
 frames = 0

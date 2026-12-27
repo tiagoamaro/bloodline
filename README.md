@@ -37,7 +37,7 @@ Use `blood run -- --art` to start in pixel-art mode.
 
 ### Ruby with Spinel
 
-[Spinel](https://github.com/matz/spinel) compiles the Ruby code to a native executable. A [raylib](https://www.raylib.com/) adapter draws the board and handles window input. The executable needs the shared sprite sheet at runtime. Run it from `ruby/`.
+[Spinel](https://github.com/matz/spinel) compiles the Ruby code to a native executable. A [raylib](https://www.raylib.com/) adapter draws the board and handles window input. You can launch the app from any directory. Keep the executable in `ruby/build/` so it can find the repository’s `assets/sprites.png`.
 
 Use Xcode Command Line Tools, Ruby 4 with Prism and YJIT, and the GitHub CLI. To build with the tested macOS releases without a system-wide installation, run the following commands.
 
@@ -146,6 +146,7 @@ Run from `ruby/` after the setup above. CRuby, YJIT and Spinel run the same [sim
 
 ```sh
 make test       # 36 Blood reference checks and controls tests per engine
+make test-launch # open one frame from ruby/build/ and ruby/
 make benchmark  # verify final boards and print microseconds per generation
 make previews   # render both PNGs using a hidden raylib window
 ```

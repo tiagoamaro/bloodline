@@ -2,6 +2,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
+#include <limits.h>
+#include <stdio.h>
 
 enum { MIN_WIDTH = 600, MIN_HEIGHT = 400 };
 enum { SCALE = 2, FRAME_RATE = 120, FONT_SIZE = 48, SHEET_SIDE = 3, CELL_COUNT = 8 };
@@ -29,7 +31,10 @@ int bl_open(int width, int height, int headless) {
     SetWindowMinSize(MIN_WIDTH, MIN_HEIGHT);
     if (hidden) target = LoadRenderTexture(width * SCALE, height * SCALE);
     else SetTargetFPS(FRAME_RATE);
-    sprites = LoadTexture("../assets/sprites.png");
+    char path[PATH_MAX];
+    int length = snprintf(path, sizeof path, "%s/../../assets/sprites.png", GetApplicationDirectory());
+    if (length < 0 || (size_t)length >= sizeof path) return 0;
+    sprites = LoadTexture(path);
     if (!IsTextureValid(sprites) || (hidden && !IsRenderTextureValid(target))) return 0;
     SetTextureFilter(sprites, TEXTURE_FILTER_BILINEAR);
     font = LoadFontEx("/System/Library/Fonts/Monaco.ttf", FONT_SIZE, NULL, 0);

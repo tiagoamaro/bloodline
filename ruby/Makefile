@@ -7,7 +7,7 @@ LOCAL_RAYLIB := $(BUILD)/raylib-6.2_macos
 RAYLIB ?= $(if $(wildcard $(LOCAL_RAYLIB)/lib/libraylib.a),$(LOCAL_RAYLIB),$(shell brew --prefix raylib))
 FRAMEWORKS := -Wl,-framework,Cocoa,-framework,OpenGL,-framework,IOKit,-framework,CoreVideo,-framework,QuartzCore
 
-.PHONY: all test benchmark previews
+.PHONY: all test test-launch benchmark previews
 all: $(BUILD)/bloodline
 
 $(BUILD)/raylib.o: raylib.c
@@ -16,6 +16,10 @@ $(BUILD)/raylib.o: raylib.c
 
 $(BUILD)/bloodline: main.rb view.rb game.rb world.rb raylib.rb $(BUILD)/raylib.o
 	$(SPINEL) main.rb -o $@ --link $(BUILD)/raylib.o --link $(RAYLIB)/lib/libraylib.a --link $(FRAMEWORKS)
+
+test-launch: $(BUILD)/bloodline
+	cd $(BUILD) && ./bloodline --art --frames 1
+	./$< --frames 1
 
 previews: $(BUILD)/bloodline
 	./$< --headless-render ../previews/ruby-ascii.png --frames 3
