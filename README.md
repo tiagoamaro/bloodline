@@ -6,6 +6,8 @@ Bloodline is a native cellular automaton sandbox with three implementations, [Bl
 
 All three versions use the same simulation rules, seeded generator, controls and [sprite sheet](assets/sprites.png). The native toolkits render fonts and buttons slightly differently.
 
+[Compare all five execution engines](#benchmarks) or [jump to the controls](#controls).
+
 ## Run on macOS
 
 Choose one version. Start in the repository root.
@@ -140,10 +142,10 @@ The [Rust](rust/src/world.rs) and [Ruby](ruby/test_world.rb) simulation tests co
 
 ### Ruby
 
-Run from `ruby/` after the setup above. The same [world](ruby/world.rb) runs under all three engines.
+Run from `ruby/` after the setup above. CRuby, YJIT and Spinel run the same [simulation](ruby/world.rb) and [controls tests](ruby/test_game.rb). The desktop app uses Spinel and raylib.
 
 ```sh
-make test       # 36 Blood reference checks each on CRuby, YJIT and Spinel
+make test       # 36 Blood reference checks and controls tests per engine
 make benchmark  # verify final boards and print microseconds per generation
 make previews   # render both PNGs using a hidden raylib window
 ```
@@ -188,7 +190,7 @@ Times are **microseconds per generation** on an Apple M4 Pro running macOS 27.3.
 
 The Blood 0.0.21 and Rust 1.99.1 results come from the earlier run at `f89e28f`. We measured Ruby separately at `16a3d0e` with the same workload. The three Ruby columns use [one simulation](ruby/world.rb) under CRuby 4.0.10 with YJIT disabled, the same Ruby with YJIT enabled, and Spinel 2026.12.22.1.
 
-Run `make benchmark` from `ruby/` to reproduce the Ruby columns. All three engines passed the 36 Blood reference checks and produced identical benchmark boards. All 63 distinct final boards also matched Rust byte for byte.
+Run `make benchmark` from `ruby/` to reproduce the Ruby columns. Allow about seven minutes on an M4 Pro. The [runner](ruby/compare.rb) prints three CSV rows after each board size finishes. All three engines passed the 36 Blood reference checks and produced identical benchmark boards. All 63 distinct final boards also matched Rust byte for byte.
 
 | Mode | Board | Blood | Rust | CRuby | YJIT | Spinel |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -214,7 +216,7 @@ Each application reproduced its own 2100 × 1448 previews byte for byte. These t
 
 | Preview | Blood (ms) | Rust (ms) | Ruby with Spinel and raylib (ms) |
 | --- | ---: | ---: | ---: |
-| ASCII | 75.40 | **64.15** | 301.25 |
-| Pixel art | 92.19 | **67.37** | 291.24 |
+| ASCII | 75.89 | **63.19** | 291.23 |
+| Pixel art | 90.45 | **63.66** | 281.99 |
 
-We reran all three apps at `1aee169` with one warm-up and ten timed runs per preview, rotating the order. Each value is the median elapsed time for `--headless-render <path> --frames 1` at generation zero with seed 82741. Pixel art also used `--art`. The final simulation benchmark was still running during this export test.
+We reran all three apps at `1aee169` with one warm-up and ten timed runs per preview, rotating the order. Each value is the median elapsed time for `--headless-render <path> --frames 1` at generation zero with seed 82741. Pixel art also used `--art`. We ran this test after the simulation benchmark finished.
